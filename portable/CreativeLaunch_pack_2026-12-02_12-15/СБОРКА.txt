@@ -1,0 +1,16 @@
+CreativeLaunch portable, сборка 2026-12-02_12-15
+
+CreativeLaunch
+    CreativeLaunch - лаунчер скриптов для 3ds Max            v1.13
+CAMERA_BATCH
+    ================================================================================
+MARBLE_TILES
+    MARBLE TILES - мраморная плитка                          v2.5
+MOLDING
+    MOLDING - плинтусы, карнизы, молдинги                    v1.7
+WOOD_PARKET
+    WOOD PARKET - паркет                                     v2.4
+ZAPIL
+    ZAPIL - усовка 45 в один клик                         v2.8
+_common\LAYOUT_CORE.ms
+    LAYOUT_CORE - общий движок раскладки плитки и паркета      v2.5
