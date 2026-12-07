@@ -374,7 +374,7 @@ struct CLCore
 	fn rebuildCats = (
 		local cb = ui[3]
 		cb.SuspendLayout()
-		for i = cb.Controls.Count - 1 to 0 by -1 do (local c = cb.Controls.Item[i]; cb.Controls.RemoveAt i; c.Dispose())
+		cb.Controls.Clear()
 		for c in (categories()) do (
 			local b = dotNetObject "System.Windows.Forms.Label"
 			b.UseCompatibleTextRendering = false
@@ -397,7 +397,7 @@ struct CLCore
 	fn rebuildCards = (
 		local fl = ui[2]
 		fl.SuspendLayout()
-		for i = fl.Controls.Count - 1 to 0 by -1 do (local c = fl.Controls.Item[i]; fl.Controls.RemoveAt i; c.Dispose())
+		fl.Controls.Clear()
 		local vis = visible()
 		local w = cardWidth()
 		cardErr = ""
