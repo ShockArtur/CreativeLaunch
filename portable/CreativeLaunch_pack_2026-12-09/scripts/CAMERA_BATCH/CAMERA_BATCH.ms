@@ -2355,6 +2355,8 @@ struct CoronaAutoTechController
         uiPlace tb 5 4 (w - 10) (h - 6)
         wrap.Controls.Add tb
         dotNet.addEventHandler tb "Enter" CBH_onFocusIn
+        dotNet.addEventHandler tb "GotFocus" CBH_onFocusIn
+        dotNet.addEventHandler tb "MouseDown" CBH_onFocusIn
         dotNet.addEventHandler tb "Leave" CBH_onFocusOut
         dotNet.addEventHandler tb "LostFocus" CBH_onInpLost
         dotNet.addEventHandler tb "KeyDown" CBH_onInpKey
@@ -2471,11 +2473,17 @@ struct CoronaAutoTechController
             uiPlace bSw 307 2 22 22; uiRound bSw 5
             local tH = mkInp rp (r.height as string) ("r_h:" + (i as string)) 332 2 46 22 align:#right keep:false
 
-            -- Присвоить / Авто
+            -- Присвоить / AutoTech
             local bAs = mkBtn rp "Присвоить" cCard cText ("r_assign:" + (i as string)) fsz:8.0
-            uiPlace bAs 384 2 76 22; uiRound bAs 6
-            local bAu = mkBtn rp "Авто" cAccent cAccentText ("r_auto:" + (i as string)) bold:true fsz:8.0
-            uiPlace bAu 464 2 58 22; uiRound bAu 6
+            uiPlace bAs 384 2 72 22; uiRound bAs 6
+            local bAu = mkBtn rp "AutoTech" cAccent cAccentText ("r_auto:" + (i as string)) bold:true fsz:7.5
+            uiPlace bAu 460 2 64 22; uiRound bAu 6
+            try(
+                local tt = dotNetObject "System.Windows.Forms.ToolTip"
+                tt.SetToolTip bAs "Присвоить выделенную или активную камеру этой комнате"
+                tt.SetToolTip bAu "AutoTech: автоматически создать/обновить Tech-камеры по замкнутому сплайну для этой комнаты"
+                dotNet.setLifetimeControl tt #dotnet
+            )catch()
 
             append uiRoomCtrls #(chk, tNum, tName, bType, tW, tH)
         )
@@ -2538,8 +2546,13 @@ struct CoronaAutoTechController
         uiPlace cRooms 12 4 576 286; uiRound cRooms 10
         local lRTitle = mkLbl cRooms "Комнаты (галочка управляет Batch Render)" 9.0 cSub
         uiPlace lRTitle 12 6 350 18
-        local lRCols = mkLbl cRooms "Вкл  №       Название                   Тип      Ш       ⇄      В         Присвоить    Авто" 8.0 cSub
-        uiPlace lRCols 12 26 552 16
+        uiPlace (mkLbl cRooms "Вкл" 8.0 cSub align:#center) 8 26 26 16
+        uiPlace (mkLbl cRooms "№" 8.0 cSub align:#center) 34 26 34 16
+        uiPlace (mkLbl cRooms "Название" 8.0 cSub) 72 26 134 16
+        uiPlace (mkLbl cRooms "Тип" 8.0 cSub align:#center) 210 26 54 16
+        uiPlace (mkLbl cRooms "Ш" 8.0 cSub align:#center) 268 26 46 16
+        uiPlace (mkLbl cRooms "⇄" 8.0 cSub align:#center) 317 26 22 16
+        uiPlace (mkLbl cRooms "В" 8.0 cSub align:#center) 342 26 46 16
 
         uiRoomPanel = mkPanel cRooms cPanel
         uiPlace uiRoomPanel 10 44 558 198
@@ -2890,12 +2903,14 @@ fn CBH_onTog s e = (
     )
 )
 fn CBH_onInpKey s e = (
+    enableAccelerators = false
     if e.KeyValue == 13 do (
         e.SuppressKeyPress = true
         CBH_onInpLost s e
     )
 )
 fn CBH_onInpLost s e = (
+    if e != undefined do enableAccelerators = true
     local g = g_CoronaAutoTechMgr
     local tag = s.Tag as string
     local parts = filterString tag ":"

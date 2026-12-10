@@ -195,6 +195,8 @@ struct WPUI
 		dotNet.addEventHandler tb "LostFocus" WPH_onField
 		dotNet.addEventHandler tb "KeyDown" WPH_onFieldKey
 		dotNet.addEventHandler tb "Enter" WPH_onFocusIn
+		dotNet.addEventHandler tb "GotFocus" WPH_onFocusIn
+		dotNet.addEventHandler tb "MouseDown" WPH_onFocusIn
 		dotNet.addEventHandler tb "Leave" WPH_onFocusOut
 		dotNet.setLifetimeControl tb #dotnet
 		PutDictValue tbs k tb

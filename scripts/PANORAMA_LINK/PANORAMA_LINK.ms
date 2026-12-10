@@ -94,6 +94,8 @@ struct PanoramaLinkUI
 		place tb 5 4 (w - 10) (h - 6)
 		wrap.Controls.Add tb
 		dotNet.addEventHandler tb "Enter" PLH_onFocusIn
+		dotNet.addEventHandler tb "GotFocus" PLH_onFocusIn
+		dotNet.addEventHandler tb "MouseDown" PLH_onFocusIn
 		dotNet.addEventHandler tb "Leave" PLH_onFocusOut
 		dotNet.addEventHandler tb "LostFocus" PLH_onInpLost
 		dotNet.addEventHandler tb "KeyDown" PLH_onInpKey
