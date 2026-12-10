@@ -2513,7 +2513,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v1.1" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.2" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2792,7 +2792,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v1.1" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.2" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
@@ -2965,7 +2965,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v1.1 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v2.2 (CreativeLaunch)\n\n" +
                 "1. Комнаты и Очередь: управляйте комнатами, галочками Batch Render и редактируйте камеры.\n" +
                 "2. Генератор Tech: выберите замкнутый сплайн и создайте технические камеры по стенам.\n" +
                 "3. Пресеты и Batch: применяйте .conf пресеты, масштабируйте разрешение и сортируйте Batch Render."

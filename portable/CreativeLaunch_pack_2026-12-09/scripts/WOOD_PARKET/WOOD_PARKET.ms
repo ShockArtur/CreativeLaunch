@@ -40,7 +40,7 @@ try (destroyDialog WP_dlg) catch ()
 struct WPUI
 (
 	dir = "",
-	version = "2.5",
+	version = "2.6",
 	root = undefined, prev = undefined,
 
 	-- состояние

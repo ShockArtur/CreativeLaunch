@@ -55,7 +55,7 @@ try (destroyDialog MT_dlg) catch ()
 struct MTUI
 (
 	dir = "",
-	version = "2.7",
+	version = "2.8",
 	root = undefined, prev = undefined,
 
 	-- состояние
