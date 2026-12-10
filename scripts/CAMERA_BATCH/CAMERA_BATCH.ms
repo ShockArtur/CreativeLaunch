@@ -22,6 +22,7 @@
 global rol_CoronaAutoTechMgr
 global g_CoronaAutoTechMgr
 global fn_CoronaAutoTechCamWatch
+global g_CB_FontCache = Dictionary #string
 global CBH_onTab, CBH_onCmd, CBH_onTog, CBH_onInpLost, CBH_onInpKey, CBH_onFocusIn, CBH_onFocusOut
 global CBH_onRoomAct, CBH_onRoomCombo, CBH_onCamSel, CBH_onCamDbl, CBH_onGenRoom, CBH_onGenCombo, CBH_onOutCombo
 
@@ -2275,9 +2276,15 @@ struct CoronaAutoTechController
     fn uiPlace ctl x y w h = (ctl.Location = uiPt x y; ctl.Size = uiSz (amax 1 w) (amax 1 h)),
     fn uiHand = ((dotNetClass "System.Windows.Forms.Cursors").Hand),
     fn uiFont s bold:false = (
-        local fs = dotNetClass "System.Drawing.FontStyle"
-        local f = if bold then (dotNetObject "System.Drawing.Font" "Segoe UI" (s as float) fs.Bold) else (dotNetObject "System.Drawing.Font" "Segoe UI" (s as float))
-        try(dotNet.setLifetimeControl f #dotnet)catch()
+        if g_CB_FontCache == undefined do g_CB_FontCache = Dictionary #string
+        local k = (s as string) + (if bold then "b" else "r")
+        local f = if (HasDictValue g_CB_FontCache k) then (GetDictValue g_CB_FontCache k) else undefined
+        if f != undefined do (try(f.GetHeight())catch(f = undefined))
+        if f == undefined do (
+            local fs = dotNetClass "System.Drawing.FontStyle"
+            f = if bold then (dotNetObject "System.Drawing.Font" "Segoe UI" (s as float) fs.Bold) else (dotNetObject "System.Drawing.Font" "Segoe UI" (s as float))
+            PutDictValue g_CB_FontCache k f
+        )
         f
     ),
 
@@ -2396,6 +2403,38 @@ struct CoronaAutoTechController
         )
     ),
 
+    fn syncRoomCheckboxesFromBatch = (
+        if batchRenderMgr.numViews == 0 do return()
+        for r in rows do (
+            local baseRoom = makePrefix r.num r.name
+            if baseRoom != "" do (
+                local hasViews = false
+                local anyEnabled = false
+                for i = 1 to batchRenderMgr.numViews do (
+                    local v = batchRenderMgr.GetView i
+                    local vName = if (isValidNode v.camera) then v.camera.name else v.name
+                    local parsed = this.parseCameraName vName
+                    if (stricmp parsed[5] baseRoom == 0) or (matchPattern vName pattern:(baseRoom + "_*") ignoreCase:true) do (
+                        hasViews = true
+                        if v.enabled do anyEnabled = true
+                    )
+                )
+                if hasViews do r.enabledInBatch = anyEnabled
+            )
+        )
+    ),
+
+    fn updateRoomCheckboxesUI = (
+        for i = 1 to rows.count do (
+            if i <= uiRoomCtrls.count do (
+                local chk = uiRoomCtrls[i][1]
+                local st = rows[i].enabledInBatch
+                chk.BackColor = uiDC (if st then cAccent else cInput)
+                chk.Text = if st then "✓" else ""
+            )
+        )
+    ),
+
     fn rebuildRoomRows = (
         if uiRoomPanel == undefined do return undefined
         uiRoomPanel.Controls.Clear()
@@ -2505,6 +2544,7 @@ struct CoronaAutoTechController
         uiRoomPanel = mkPanel cRooms cPanel
         uiPlace uiRoomPanel 10 44 558 198
         uiRoomPanel.AutoScroll = true
+        syncRoomCheckboxesFromBatch()
         rebuildRoomRows()
 
         local bAddR = mkBtn cRooms "+ Комната" cCard cText "add_row" bold:true fsz:8.5
@@ -2668,7 +2708,9 @@ struct CoronaAutoTechController
         local lFmt = mkLbl cOut "Формат:" 8.5 cSub; uiPlace lFmt 12 58 54 22
         local bExt = mkBtn cOut (extList[extIdx] + " ▾") cInput cText "out_ext_cycle" fsz:8.5
         uiPlace bExt 70 57 76 24; uiRound bExt 6
-        mkTog cOut "Добавлять '_' перед номером кадра" "out_under" 162 57 320 24 addUnderscore
+        mkTog cOut "Добавлять '_' перед кадром" "out_under" 156 57 254 24 addUnderscore
+        local bOutApply = mkBtn cOut "Применить ко всем" cAccent cAccentText "out_apply_all" bold:true fsz:8.5
+        uiPlace bOutApply 420 57 144 24; uiRound bOutApply 6
 
         local cBat = mkPanel t3 cPanel
         uiPlace cBat 12 382 576 132; uiRound cBat 10
@@ -2684,6 +2726,46 @@ struct CoronaAutoTechController
         uiPlace uiDot 14 688 8 8; uiRound uiDot 0
         uiStatus = mkLbl uiRoot "Готов к работе." 8.5 cSub
         uiPlace uiStatus 28 682 560 20
+    ),
+
+    fn syncAllSceneCamerasToBatch =
+    (
+        local renamedCount = 0
+        local addedCount = 0
+        -- 1. Переименовываем Name и Camera в Batch Render по имени файла из Output Path
+        for i = 1 to batchRenderMgr.numViews do
+        (
+            local v = batchRenderMgr.GetView i
+            if v.outputFilename != undefined and v.outputFilename != "" do
+            (
+                local outName = getFilenameFile v.outputFilename
+                if outName != "" do
+                (
+                    if isValidNode v.camera do
+                    (
+                        if (stricmp v.camera.name outName != 0) do
+                        (
+                            local camNode = v.camera
+                            freeNameFromUnassignedClones outName ignoreCam:camNode
+                            camNode.name = outName
+                            try(if isProperty camNode #target and isValidNode camNode.target do camNode.target.name = (outName + ".Target"))catch()
+                        )
+                    )
+                    safeSetBatchViewName v outName
+                    renamedCount += 1
+                )
+            )
+        )
+        -- 2. Добавляем камеры сцены, которых ещё нет в Batch Render
+        for c in cameras where (classOf c != Targetobject) do
+        (
+            if not (isCameraInBatch c) do
+            (
+                if (addOrUpdateCameraInBatch c) do addedCount += 1
+            )
+        )
+        saveToScene()
+        return (renamedCount + addedCount)
     ),
 
     fn showUI =
@@ -2767,7 +2849,7 @@ fn CBH_onRoomAct s e = (
         "r_en": (
             local st = not g.rows[idx].enabledInBatch
             local cnt = g.setRoomBatchRenderEnabled idx st
-            g.rebuildRoomRows()
+            g.updateRoomCheckboxesUI()
             g.setStatus ("Комната '" + g.rows[idx].name + "' -> Batch Render: " + (if st then "ВКЛ" else "ВЫКЛ") + " (" + (cnt as string) + " кам.)") kind:#ok
         )
         "r_type": (
@@ -2876,8 +2958,8 @@ fn CBH_onCmd s e = (
         )
         "add_row": (g.addRoomRow(); g.rebuildRoomRows(); g.refreshTechGeneratorUI(); g.setStatus "Добавлена новая комната" kind:#ok)
         "del_row": (if g.rows.count > 1 then (g.removeLastRoomRow(); g.rebuildRoomRows(); g.refreshTechGeneratorUI(); g.setStatus "Удалена последняя строка" kind:#ok) else g.setStatus "Должна остаться минимум 1 комната" kind:#err)
-        "en_all": (g.setAllRoomsBatchRenderEnabled true; g.rebuildRoomRows(); g.setStatus "Все комнаты включены в Batch Render" kind:#ok)
-        "dis_all": (g.setAllRoomsBatchRenderEnabled false; g.rebuildRoomRows(); g.setStatus "Все комнаты выключены из Batch Render" kind:#ok)
+        "en_all": (g.setAllRoomsBatchRenderEnabled true; g.updateRoomCheckboxesUI(); g.setStatus "Все комнаты включены в Batch Render" kind:#ok)
+        "dis_all": (g.setAllRoomsBatchRenderEnabled false; g.updateRoomCheckboxesUI(); g.setStatus "Все комнаты выключены из Batch Render" kind:#ok)
         "apply_rows": (g.setStatus (g.applyRoomChangesToScene()) kind:#ok)
         "cam_swap": (
             local w = g.uiEditW.Text; g.uiEditW.Text = g.uiEditH.Text; g.uiEditH.Text = w
@@ -2949,6 +3031,25 @@ fn CBH_onCmd s e = (
         "out_browse": (
             local p = getSavePath caption:"Выберите папку для сохранения рендеров Batch Render"
             if p != undefined do (g.outDir = p; if g.uiOutDir != undefined do g.uiOutDir.Text = p; g.saveToScene(); g.setStatus ("Папка: " + p) kind:#ok)
+        )
+        "out_apply_all": (
+            local outFolder = trimRight g.outDir "\\/"
+            if outFolder == "" then g.setStatus "Сначала укажите папку сохранения!" kind:#err
+            else (
+                makeDir outFolder all:true
+                local sep = if g.addUnderscore then "_" else ""
+                local ext = g.extList[g.extIdx]
+                local cnt = 0
+                for i = 1 to batchRenderMgr.numViews do (
+                    local v = batchRenderMgr.GetView i
+                    local nm = if (isValidNode v.camera) then v.camera.name else v.name
+                    if nm != undefined and nm != "" do (
+                        try(v.outputFilename = outFolder + "\\" + nm + sep + ext; cnt += 1)catch()
+                    )
+                )
+                g.saveToScene(); g.refreshBatchRenderUI()
+                g.setStatus ("Путь сохранения обновлён для " + (cnt as string) + " видов Batch Render") kind:#ok
+            )
         )
         "batch_sync": (
             local cnt = g.syncAllSceneCamerasToBatch()

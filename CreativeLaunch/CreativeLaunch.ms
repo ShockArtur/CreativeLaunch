@@ -600,7 +600,10 @@ fn CL_onSearch sender e = (
 	CL.rebuildCards()
 )
 
-fn CL_onRefresh sender e = (CL.refreshAll())
+fn CL_onRefresh sender e = (
+	local f = CL.root + "CreativeLaunch.ms"
+	if doesFileExist f then fileIn f else CL.refreshAll()
+)
 
 -- клик по нижней строке: полный текст ошибки (его же можно скопировать из Listener, F11)
 fn CL_onStatus sender e = (

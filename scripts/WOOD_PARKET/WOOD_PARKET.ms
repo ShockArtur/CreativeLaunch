@@ -364,12 +364,15 @@ struct WPUI
 			if loud do setState "Сначала нажми «Назначить пол / стену»" kind:#err
 			return false
 		)
-		local r = LAYOUT_CORE.rebuildParket curNode curLoops (makeCfg layouts[cur])
-		if r == #ok then (
+		local node = undefined
+		try (node = LAYOUT_CORE.live curNode curLoops (makeCfg layouts[cur]) curFloor)
+		catch (LAYOUT_CORE.lastErr = "Ошибка WOOD PARKET: " + (getCurrentException()))
+		if isValidNode node then (
+			curNode = node
 			setState ("Обновлено: " + curNode.name + " (" + (curNode.numfaces as string) + " полиг.)") kind:#ok
 			true
 		) else (
-			setState "Не удалось перестроить паркет" kind:#err
+			setState (if LAYOUT_CORE.lastErr != "" then LAYOUT_CORE.lastErr else "Не удалось перестроить паркет") kind:#err
 			false
 		)
 	),
@@ -378,18 +381,23 @@ struct WPUI
 
 	fn assign = (
 		if LAYOUT_CORE == undefined do (setState "Нет LAYOUT_CORE.ms" kind:#err; return undefined)
-		local info = LAYOUT_CORE.getFloorLoops flip:(tgVal "flip")
-		if info == undefined do (
+		local sel = selection as array
+		if sel.count == 1 and (LAYOUT_CORE.isResult sel[1] "PARKET") do (
+			local m = LAYOUT_CORE.readMeta sel[1]
+			if m != undefined do (
+				busy = true; curNode = sel[1]; curLoops = m[2]; curFloor = sel[1].name; setFloorLabel()
+				applyCfg m[1]; refresh(); setState ("Подхвачено: " + sel[1].name) kind:#ok; busy = false
+			)
+			return undefined
+		)
+		local loops = undefined
+		try (loops = LAYOUT_CORE.floorLoops sel flip:(tgVal "flip")) catch (LAYOUT_CORE.lastErr = getCurrentException())
+		if loops == undefined or loops.count == 0 do (
 			setState (if LAYOUT_CORE.lastErr != "" then LAYOUT_CORE.lastErr else "Выдели пол, стену или сплайн") kind:#err
 			return undefined
 		)
-		local nm = if isValidNode curNode then curNode.name else "Parket_01"
-		local oldC = if isValidNode curNode then curNode.wirecolor else (color 190 138 92)
-		local oldM = if isValidNode curNode then curNode.material else undefined
-		local nd = Editable_mesh name:nm wirecolor:oldC
-		if oldM != undefined do nd.material = oldM
-		curNode = nd; curLoops = info[2]; curFloor = info[1]; setFloorLabel()
-		if not (build true) do try (delete nd) catch ()
+		curNode = undefined; curLoops = loops; curFloor = if sel.count == 1 then sel[1].name else "Выделение"; setFloorLabel()
+		build true
 	),
 
 	fn tryAdopt = (
@@ -397,13 +405,12 @@ struct WPUI
 		if selection.count != 1 do return undefined
 		local nd = selection[1]
 		if nd == curNode do return undefined
-		local cfg = LAYOUT_CORE.readCfg nd
-		if cfg == undefined or cfg.kind != "PARKET" do return undefined
-		local loops = LAYOUT_CORE.readLoops nd
-		if loops.count == 0 do return undefined
+		if not (LAYOUT_CORE.isResult nd "PARKET") do return undefined
+		local m = LAYOUT_CORE.readMeta nd
+		if m == undefined or m[2].count == 0 do return undefined
 		busy = true
-		curNode = nd; curLoops = loops; curFloor = nd.name; setFloorLabel()
-		applyCfg cfg; refresh()
+		curNode = nd; curLoops = m[2]; curFloor = nd.name; setFloorLabel()
+		applyCfg m[1]; refresh()
 		setState ("Подхвачено: " + nd.name) kind:#ok
 		busy = false
 	),
