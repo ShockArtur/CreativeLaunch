@@ -2513,11 +2513,11 @@ struct CoronaAutoTechController
         if activeTechRowIdx > rows.count do activeTechRowIdx = rows.count
         if activeTechRowIdx < 1 do activeTechRowIdx = 1
 
-        saveToScene()
-        rebuildRoomRows()
-        refreshTechGeneratorUI()
-        refreshBatchRenderUI()
-        refreshPreviewListUI()
+        this.saveToScene()
+        this.rebuildRoomRows()
+        this.refreshTechGeneratorUI()
+        this.refreshBatchRenderUI()
+        this.refreshPreviewListUI()
         return ("Удалена комната: " + labelRoom)
     ),
 
