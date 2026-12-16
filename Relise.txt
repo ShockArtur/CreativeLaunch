@@ -1,0 +1,44 @@
+Вот готовая пошаговая памятка по работе с GitHub и выпуску обновлений `CreativeLaunch`:
+
+---
+
+### 1. Отправка изменений на GitHub (после любых правок)
+Откройте терминал (PowerShell) в папке `C:\Users\WORK\Documents\DSH\Проекты\3DsMax\CreativeLaunch` и выполните:
+```powershell
+git push
+```
+*(Если нужно проверить статус или сделать коммит вручную:)*
+```powershell
+git status
+git add -A
+git commit -m "Описание изменений"
+git push
+```
+
+---
+
+### 2. Выпуск нового обновления для пользователей (через Releases)
+1. Убедитесь, что номер версии поднят в двух местах:
+   - `CreativeLaunch\CreativeLaunch.ms` (`version = "1.XX"`)
+   - `version.ini` (`version=1.XX`)
+2. Соберите архив **`CreativeLaunch_update.zip`** (внутри должны быть две папки: `CreativeLaunch\` и `scripts\`, без `PanoramaLink\`):
+   ```powershell
+   Compress-Archive -Path "CreativeLaunch", "scripts" -DestinationPath "CreativeLaunch_update.zip" -Force
+   ```
+3. Отправьте обновлённый `version.ini` и код на GitHub:
+   ```powershell
+   git push
+   ```
+4. На странице репозитория [github.com/ShockArtur/CreativeLaunch](https://github.com/ShockArtur/CreativeLaunch):
+   - Справа нажмите **Releases** → **Draft a new release**.
+   - В поле **Tag** введите версию (например, `v1.16`).
+   - Перетащите файл **`CreativeLaunch_update.zip`** в область прикрепления файлов.
+   - Нажмите **Publish release**.
+
+После этого у всех пользователей при запуске `CreativeLaunch` в 3ds Max внизу появится оранжевая кнопка **«Обновить v1.16»**.
+
+---
+
+### 3. Ссылки для пользователей
+- **Страница проекта с инструкцией:** `https://github.com/ShockArtur/CreativeLaunch`
+- **Прямая ссылка на скачивание архива:** `https://github.com/ShockArtur/CreativeLaunch/archive/refs/heads/main.zip`
