@@ -694,15 +694,13 @@ fn CL_onStatus sender e = (
 )
 
 fn CL_onHelp sender e = (
-	messageBox ("CreativeLaunch " + CL.version + "\n\n" + \
-		"Клик по карточке - открыть скрипт.\n" + \
-		"☆ - добавить в избранное.\n" + \
-		"Поиск ищет по названию и подписи, категории - сверху.\n" + \
-		"Обновить - перечитать папку scripts (появился новый скрипт).\n\n" + \
-		"Кнопка на панели: Customize -> Customize User Interface -> Toolbars, категория CreativeLaunch.\n" + \
-		"Архив для другого компьютера: Scripting -> Run Script -> CreativeLaunch\\pack.ms.\n\n" + \
-		"Панель пристыкована к краю экрана: потяни за заголовок, чтобы перенести или отстыковать.\n\n" + \
-		"Скрипты: " + CL.scriptsDir) title:"CreativeLaunch"
+	messageBox ("CreativeLaunch v" + CL.version + "\n\n" + \
+		"• Клик по карточке — открыть скрипт; ☆ — добавить в избранное.\n" + \
+		"• Поиск и категории сверху; «Обновить» — перечитать папку scripts.\n" + \
+		"• Автообновление: при выходе новой версии на GitHub внизу появится оранжевая кнопка «Обновить».\n\n" + \
+		"Скрипты: CAMERA BATCH, MARBLE TILES, WOOD PARKET, MOLDING, ZAPIL, PANORAMA LINK.\n\n" + \
+		"Кнопка на панели: Customize -> Customize User Interface -> Toolbars -> категория CreativeLaunch.\n" + \
+		"Панель пристыкована к краю экрана — потяните за заголовок, чтобы отстыковать.") title:"Справка — CreativeLaunch"
 )
 
 /* ---------- команда «CreativeLaunch» для панели и горячей клавиши ---------- */
