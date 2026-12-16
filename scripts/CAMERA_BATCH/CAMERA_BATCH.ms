@@ -2600,7 +2600,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.4" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.5" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2821,11 +2821,53 @@ struct CoronaAutoTechController
         local bOpenB = mkBtn cBat "Открыть / Обновить окно Batch Render" cCard cText "batch_open" fsz:9.0
         uiPlace bOpenB 12 92 552 30; uiRound bOpenB 8
 
+        local cMode = mkPanel t3 cPanel
+        uiPlace cMode 12 522 576 62; uiRound cMode 10
+        local lModeT = mkLbl cMode "Режим рендера Corona (качество и Render Elements)" 8.5 cSub
+        uiPlace lModeT 12 5 420 16
+        local bDraft = mkBtn cMode "ТЕСТ (Noise 5.0% · черновик)" cCard cText "mode_draft" bold:true fsz:8.5
+        uiPlace bDraft 12 26 270 28; uiRound bDraft 7
+        local bFinal = mkBtn cMode "ФИНАЛ (Noise 2.0% + пассы)" cAccent cAccentText "mode_final" bold:true fsz:8.5
+        uiPlace bFinal 294 26 270 28; uiRound bFinal 7
+
         -- Нижняя строка состояния
         uiDot = mkPanel uiRoot cSub
         uiPlace uiDot 14 688 8 8; uiRound uiDot 0
         uiStatus = mkLbl uiRoot "Готов к работе." 8.5 cSub
         uiPlace uiStatus 28 682 560 20
+    ),
+
+    fn applyCoronaRenderMode modeSym = (
+        local r = renderers.current
+        if r == undefined or not (isProperty r #adaptivity_targetError) do (
+            return "Текущий рендерер не является Corona Renderer!"
+        )
+        if modeSym == #draft then (
+            try(r.adaptivity_targetError = 5.0)catch()
+            try(r.progressive_passLimit = 0)catch()
+            try(if renderSceneDialog.isOpen() do renderSceneDialog.update())catch()
+            return "Режим ТЕСТ: Noise Limit = 5.0% (быстрый просчёт)"
+        ) else (
+            try(r.adaptivity_targetError = 2.0)catch()
+            try(r.progressive_passLimit = 0)catch()
+            local added = 0
+            try(
+                local re = maxOps.GetCurRenderElementMgr()
+                re.SetElementsActive true
+                local hasWire = false; local hasLM = false
+                for i = 0 to (re.NumRenderElements() - 1) do (
+                    local el = re.GetRenderElement i
+                    if el != undefined do (
+                        if classOf el == CMasking_WireColor do hasWire = true
+                        if classOf el == CShading_LightMix do hasLM = true
+                    )
+                )
+                if not hasWire and (execute "CMasking_WireColor") != undefined do (re.AddRenderElement (CMasking_WireColor()); added += 1)
+                if not hasLM and (execute "CShading_LightMix") != undefined do (re.AddRenderElement (CShading_LightMix()); added += 1)
+            )catch()
+            try(if renderSceneDialog.isOpen() do renderSceneDialog.update())catch()
+            return ("Режим ФИНАЛ: Noise Limit = 2.0%" + (if added > 0 then (", добавлено элементов: " + (added as string)) else ""))
+        )
     ),
 
     fn syncAllSceneCamerasToBatch =
@@ -2879,7 +2921,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.4" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.5" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
@@ -3169,6 +3211,8 @@ fn CBH_onCmd s e = (
             ) else g.setStatus "В Batch Render пока нет камер." kind:#err
         )
         "batch_open": (g.openBatchRenderUI())
+        "mode_draft": (g.setStatus (g.applyCoronaRenderMode #draft) kind:#ok)
+        "mode_final": (g.setStatus (g.applyCoronaRenderMode #final) kind:#ok)
     )
 )
 

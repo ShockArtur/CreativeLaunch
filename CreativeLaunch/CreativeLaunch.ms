@@ -87,8 +87,8 @@ struct CLItem (id, title, subtitle, category, main, icon, dir, order = 100)
 
 struct CLCore
 (
-	version = "1.14",
-	updateIniUrl = "https://raw.githubusercontent.com/ShockArtur/CreativeLaunch-/main/version.ini",
+	version = "1.15",
+	updateIniUrl = "https://raw.githubusercontent.com/ShockArtur/CreativeLaunch/main/version.ini",
 	remoteVersion = "",
 	remoteZipUrl = "",
 	btnUpdate = undefined,
