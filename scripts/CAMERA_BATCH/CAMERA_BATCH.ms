@@ -86,6 +86,10 @@ struct CoronaAutoTechController
     uiRoomPanel = undefined,
     uiRoomCtrls = #(),
     uiAllInputs = #(),
+    uiRpsInfo = undefined,
+    uiBtnDraft = undefined,
+    uiBtnFinal = undefined,
+    activeRenderMode = "",
     uiBusy = false,
 
     -- Пресеты постобработки Corona (.conf)
@@ -273,6 +277,8 @@ struct CoronaAutoTechController
         (
             initEmptyRows()
         )
+        local rm = getAppData rootNode 778862
+        activeRenderMode = if rm != undefined then rm else ""
     ),
 
     -- Ограничение по широкой стороне (работает ТОЛЬКО при создании/внесении камеры в скрипт)
@@ -2600,7 +2606,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.5" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.6" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2755,34 +2761,65 @@ struct CoronaAutoTechController
         -- ==================== ВКЛАДКА 3: ПРЕСЕТЫ И BATCH ====================
         local t3 = uiTabs[3]
         local cPre = mkPanel t3 cPanel
-        uiPlace cPre 12 4 576 170; uiRound cPre 10
-        mkTog cPre "Лимит широкой стороны (при создании):" "opt_maxdim" 12 10 264 24 useMaxDim
-        mkInp cPre (maxDim as string) "opt_maxdim_val" 280 11 64 22 align:#right
-        mkTog cPre "Авто-пресет к новым" "opt_autopre" 362 10 198 24 autoApplyPreset
+        uiPlace cPre 12 4 576 232; uiRound cPre 10
+        mkTog cPre "Лимит широкой стороны (при создании):" "opt_maxdim" 12 8 264 24 useMaxDim
+        mkInp cPre (maxDim as string) "opt_maxdim_val" 280 9 64 22 align:#right
+        mkTog cPre "Авто-пресет к новым" "opt_autopre" 362 8 198 24 autoApplyPreset
 
-        local lPConf = mkLbl cPre "Пресет (.conf):" 8.5 cSub; uiPlace lPConf 12 42 86 22
-        uiConfPath = mkInp cPre presetConfPath "conf_path" 102 42 380 22
+        local sepRps1 = mkPanel cPre cLine; uiPlace sepRps1 12 36 552 1
+        local lRpsT = mkLbl cPre "Пресеты Render Setup (весь Render Setup + разрешение):" 8.5 cSub
+        uiPlace lRpsT 12 40 318 16
+        uiRpsInfo = mkLbl cPre "" 8.0 cSub align:#right
+        uiPlace uiRpsInfo 332 40 232 16
+
+        local bDefD = mkBtn cPre "Черн. по умолч." cCard cText "rps_save_def_draft" fsz:8.0
+        uiPlace bDefD 12 60 126 24; uiRound bDefD 6
+        local bDefF = mkBtn cPre "Чист. по умолч." cCard cText "rps_save_def_final" fsz:8.0
+        uiPlace bDefF 142 60 126 24; uiRound bDefF 6
+        local bScnD = mkBtn cPre "Черн. в проект" cCard cText "rps_save_scn_draft" fsz:8.0
+        uiPlace bScnD 274 60 124 24; uiRound bScnD 6
+        local bScnF = mkBtn cPre "Чист. в проект" cCard cText "rps_save_scn_final" fsz:8.0
+        uiPlace bScnF 402 60 124 24; uiRound bScnF 6
+        local bRpsRst = mkBtn cPre "↺" cCard cSub "rps_reset_scn" bold:true fsz:9.5
+        uiPlace bRpsRst 532 60 32 24; uiRound bRpsRst 6
+        try(
+            local ttRps = dotNetObject "System.Windows.Forms.ToolTip"
+            ttRps.SetToolTip bDefD "Сохранить текущий Render Setup как ЧЕРНОВОЙ по умолчанию для всех проектов"
+            ttRps.SetToolTip bDefF "Сохранить текущий Render Setup как ЧИСТОВОЙ по умолчанию для всех проектов"
+            ttRps.SetToolTip bScnD "Сохранить текущий Render Setup как ЧЕРНОВОЙ только для этого проекта"
+            ttRps.SetToolTip bScnF "Сохранить текущий Render Setup как ЧИСТОВОЙ только для этого проекта"
+            ttRps.SetToolTip bRpsRst "Сбросить локальные настройки проекта к пресетам по умолчанию"
+            dotNet.setLifetimeControl ttRps #dotnet
+        )catch()
+
+        local sepRps2 = mkPanel cPre cLine; uiPlace sepRps2 12 90 552 1
+
+        local lPConf = mkLbl cPre "Пресет (.conf):" 8.5 cSub; uiPlace lPConf 12 98 86 22
+        uiConfPath = mkInp cPre presetConfPath "conf_path" 102 98 380 22
         local bBrConf = mkBtn cPre "Обзор..." cCard cText "conf_browse" fsz:8.5
-        uiPlace bBrConf 488 42 76 22; uiRound bBrConf 6
+        uiPlace bBrConf 488 98 76 22; uiRound bBrConf 6
 
         local bConfSel = mkBtn cPre "К выбранной" cCard cText "conf_sel" fsz:8.5
-        uiPlace bConfSel 12 76 130 28; uiRound bConfSel 7
+        uiPlace bConfSel 12 130 130 28; uiRound bConfSel 7
         local bConfRm = mkBtn cPre "К комнате" cCard cText "conf_room" fsz:8.5
-        uiPlace bConfRm 148 76 130 28; uiRound bConfRm 7
+        uiPlace bConfRm 148 130 130 28; uiRound bConfRm 7
         local bConfAll = mkBtn cPre "Ко ВСЕМ (своя копия)" cAccent cAccentText "conf_all" bold:true fsz:8.5
-        uiPlace bConfAll 284 76 154 28; uiRound bConfAll 7
+        uiPlace bConfAll 284 130 154 28; uiRound bConfAll 7
         local bConfRst = mkBtn cPre "Сбросить" cCard cText "conf_reset" fsz:8.5
-        uiPlace bConfRst 444 76 120 28; uiRound bConfRst 7
+        uiPlace bConfRst 444 130 120 28; uiRound bConfRst 7
 
         local bBake = mkBtn cPre "Запечь VFB → в камеру" cCard cText "vfb_bake" fsz:8.5
-        uiPlace bBake 12 114 180 28; uiRound bBake 7
+        uiPlace bBake 12 166 180 28; uiRound bBake 7
         local bLoadV = mkBtn cPre "Из камеры → в VFB" cCard cText "vfb_load" fsz:8.5
-        uiPlace bLoadV 198 114 180 28; uiRound bLoadV 7
+        uiPlace bLoadV 198 166 180 28; uiRound bLoadV 7
         local bSaveC = mkBtn cPre "Сохранить VFB → .conf" cCard cText "vfb_save" fsz:8.5
-        uiPlace bSaveC 384 114 180 28; uiRound bSaveC 7
+        uiPlace bSaveC 384 166 180 28; uiRound bSaveC 7
+
+        local lRpsNote = mkLbl cPre "При переключении Черновой ↔ Чистовой правки Render Setup автоматически сохраняются в проект" 7.5 cSub
+        uiPlace lRpsNote 12 204 552 18
 
         local cSc = mkPanel t3 cPanel
-        uiPlace cSc 12 182 576 92; uiRound cSc 10
+        uiPlace cSc 12 242 576 92; uiRound cSc 10
         local lScT = mkLbl cSc "Масштабирование разрешения (для чистовых рендеров)" 9.0 cSub
         uiPlace lScT 12 6 400 18
         local bS05 = mkBtn cSc "0.5x" cCard cText "sc:0.5" fsz:8.5; uiPlace bS05 12 28 58 24; uiRound bS05 6
@@ -2799,7 +2836,7 @@ struct CoronaAutoTechController
         local bScSel = mkBtn cSc "К выбранной камере" cCard cText "sc_sel" fsz:8.5; uiPlace bScSel 384 58 180 26; uiRound bScSel 7
 
         local cOut = mkPanel t3 cPanel
-        uiPlace cOut 12 282 576 92; uiRound cOut 10
+        uiPlace cOut 12 340 576 92; uiRound cOut 10
         local lOutT = mkLbl cOut "Папка сохранения рендеров (Batch Render)" 9.0 cSub
         uiPlace lOutT 12 6 400 18
         uiOutDir = mkInp cOut outDir "out_dir" 12 28 470 22
@@ -2813,60 +2850,170 @@ struct CoronaAutoTechController
         uiPlace bOutApply 420 57 144 24; uiRound bOutApply 6
 
         local cBat = mkPanel t3 cPanel
-        uiPlace cBat 12 382 576 132; uiRound cBat 10
+        uiPlace cBat 12 438 576 134; uiRound cBat 10
         local bSync = mkBtn cBat "Синхронизировать ВСЕ камеры сцены в Batch Render" cCard cText "batch_sync" fsz:9.0
         uiPlace bSync 12 10 552 32; uiRound bSync 8
         local bSort = mkBtn cBat "ОТСОРТИРОВАТЬ И ВЫРОВНЯТЬ НУМЕРАЦИЮ (1..N)" cAccent cAccentText "batch_sort" bold:true fsz:9.5
         uiPlace bSort 12 48 552 38; uiRound bSort 19
-        local bOpenB = mkBtn cBat "Открыть / Обновить окно Batch Render" cCard cText "batch_open" fsz:9.0
-        uiPlace bOpenB 12 92 552 30; uiRound bOpenB 8
 
-        local cMode = mkPanel t3 cPanel
-        uiPlace cMode 12 522 576 62; uiRound cMode 10
-        local lModeT = mkLbl cMode "Режим рендера Corona (качество и Render Elements)" 8.5 cSub
-        uiPlace lModeT 12 5 420 16
-        local bDraft = mkBtn cMode "ТЕСТ (Noise 5.0% · черновик)" cCard cText "mode_draft" bold:true fsz:8.5
-        uiPlace bDraft 12 26 270 28; uiRound bDraft 7
-        local bFinal = mkBtn cMode "ФИНАЛ (Noise 2.0% + пассы)" cAccent cAccentText "mode_final" bold:true fsz:8.5
-        uiPlace bFinal 294 26 270 28; uiRound bFinal 7
+        local bOpenB = mkBtn cBat "Открыть / Обновить Batch Render" cCard cText "batch_open" fsz:8.5
+        uiPlace bOpenB 12 94 264 30; uiRound bOpenB 8
+        uiBtnDraft = mkBtn cBat "Черновой" cCard cText "mode_draft" bold:true fsz:9.0
+        uiPlace uiBtnDraft 284 94 136 30; uiRound uiBtnDraft 8
+        uiBtnFinal = mkBtn cBat "Чистовой" cCard cText "mode_final" bold:true fsz:9.0
+        uiPlace uiBtnFinal 426 94 138 30; uiRound uiBtnFinal 8
 
         -- Нижняя строка состояния
         uiDot = mkPanel uiRoot cSub
         uiPlace uiDot 14 688 8 8; uiRound uiDot 0
         uiStatus = mkLbl uiRoot "Готов к работе." 8.5 cSub
         uiPlace uiStatus 28 682 560 20
+        this.updateRenderModeUI()
     ),
 
-    fn applyCoronaRenderMode modeSym = (
-        local r = renderers.current
-        if r == undefined or not (isProperty r #adaptivity_targetError) do (
-            return "Текущий рендерер не является Corona Renderer!"
+    fn getDefaultRpsDir = (
+        local d = (getDir #plugcfg) + "\\CreativeLaunch_Presets"
+        try(makeDir d all:true)catch()
+        d
+    ),
+
+    fn getDefaultRpsPath modeSym = (
+        (this.getDefaultRpsDir()) + (if modeSym == #draft then "\\Draft_Default.rps" else "\\Final_Default.rps")
+    ),
+
+    fn getSceneRpsAppId modeSym = (if modeSym == #draft then 778860 else 778861),
+
+    fn hasSceneRps modeSym = (
+        local s = getAppData rootNode (this.getSceneRpsAppId modeSym)
+        (s != undefined and s != "")
+    ),
+
+    fn hasDefaultRps modeSym = (doesFileExist (this.getDefaultRpsPath modeSym)),
+
+    fn saveCurrentRenderSetupToFile filePath = (
+        try(if renderSceneDialog.isOpen() do renderSceneDialog.commit())catch()
+        local ok = false
+        try(ok = renderpresets.SaveAll 0 filePath)catch(ok = false)
+        ok
+    ),
+
+    fn loadRenderSetupFromFile filePath = (
+        if not (doesFileExist filePath) do return false
+        local wasOpen = false
+        try(wasOpen = renderSceneDialog.isOpen())catch()
+        if wasOpen do try(renderSceneDialog.close())catch()
+        local ok = false
+        try(ok = renderpresets.LoadAll 0 filePath)catch(ok = false)
+        if wasOpen do (
+            try(renderSceneDialog.open())catch()
+            try(renderSceneDialog.update())catch()
         )
-        if modeSym == #draft then (
-            try(r.adaptivity_targetError = 5.0)catch()
-            try(r.progressive_passLimit = 0)catch()
-            try(if renderSceneDialog.isOpen() do renderSceneDialog.update())catch()
-            return "Режим ТЕСТ: Noise Limit = 5.0% (быстрый просчёт)"
+        ok
+    ),
+
+    fn updateRenderModeUI = (
+        if uiBtnDraft != undefined do (
+            local isD = (activeRenderMode == "draft")
+            uiBtnDraft.BackColor = uiDC (if isD then cAccent else cCard)
+            uiBtnDraft.ForeColor = uiDC (if isD then cAccentText else cText)
+        )
+        if uiBtnFinal != undefined do (
+            local isF = (activeRenderMode == "final")
+            uiBtnFinal.BackColor = uiDC (if isF then cAccent else cCard)
+            uiBtnFinal.ForeColor = uiDC (if isF then cAccentText else cText)
+        )
+        if uiRpsInfo != undefined do (
+            local dSt = if (this.hasSceneRps #draft) then "в проекте" else if (this.hasDefaultRps #draft) then "по умолч." else "не задан"
+            local fSt = if (this.hasSceneRps #final) then "в проекте" else if (this.hasDefaultRps #final) then "по умолч." else "не задан"
+            uiRpsInfo.Text = "Черн: " + dSt + "  ·  Чист: " + fSt
+        )
+    ),
+
+    fn saveRenderPresetDefault modeSym = (
+        local p = this.getDefaultRpsPath modeSym
+        local ok = this.saveCurrentRenderSetupToFile p
+        local lbl = if modeSym == #draft then "Черновой" else "Чистовой"
+        if ok then (
+            activeRenderMode = if modeSym == #draft then "draft" else "final"
+            try(setAppData rootNode 778862 activeRenderMode)catch()
+            this.updateRenderModeUI()
+            return (lbl + " Render Setup сохранён ПО УМОЛЧАНИЮ для всех проектов")
         ) else (
-            try(r.adaptivity_targetError = 2.0)catch()
-            try(r.progressive_passLimit = 0)catch()
-            local added = 0
+            return ("Не удалось сохранить " + lbl + " пресет по умолчанию")
+        )
+    ),
+
+    fn saveRenderPresetScene modeSym silent:false = (
+        local tmp = (getDir #temp) + "\\CL_scene_preset_save.rps"
+        local ok = this.saveCurrentRenderSetupToFile tmp
+        local lbl = if modeSym == #draft then "Черновой" else "Чистовой"
+        if ok and (doesFileExist tmp) then (
             try(
-                local re = maxOps.GetCurRenderElementMgr()
-                re.SetElementsActive true
-                local hasWire = false; local hasLM = false
-                for i = 0 to (re.NumRenderElements() - 1) do (
-                    local el = re.GetRenderElement i
-                    if el != undefined do (
-                        if classOf el == CMasking_WireColor do hasWire = true
-                        if classOf el == CShading_LightMix do hasLM = true
-                    )
+                local bytes = (dotNetClass "System.IO.File").ReadAllBytes tmp
+                local b64 = (dotNetClass "System.Convert").ToBase64String bytes
+                setAppData rootNode (this.getSceneRpsAppId modeSym) b64
+                try(deleteFile tmp)catch()
+                if not silent do (
+                    activeRenderMode = if modeSym == #draft then "draft" else "final"
+                    try(setAppData rootNode 778862 activeRenderMode)catch()
+                    this.updateRenderModeUI()
                 )
-                if not hasWire and (execute "CMasking_WireColor") != undefined do (re.AddRenderElement (CMasking_WireColor()); added += 1)
-                if not hasLM and (execute "CShading_LightMix") != undefined do (re.AddRenderElement (CShading_LightMix()); added += 1)
-            )catch()
-            try(if renderSceneDialog.isOpen() do renderSceneDialog.update())catch()
-            return ("Режим ФИНАЛ: Noise Limit = 2.0%" + (if added > 0 then (", добавлено элементов: " + (added as string)) else ""))
+                return (lbl + " Render Setup сохранён локально в текущий проект")
+            ) catch (
+                try(deleteFile tmp)catch()
+                return ("Ошибка записи " + lbl + " пресета в проект")
+            )
+        ) else (
+            return ("Не удалось сохранить " + lbl + " пресет в проект")
+        )
+    ),
+
+    fn resetSceneRenderPresets = (
+        try(setAppData rootNode 778860 "")catch()
+        try(setAppData rootNode 778861 "")catch()
+        try(setAppData rootNode 778862 "")catch()
+        activeRenderMode = ""
+        this.updateRenderModeUI()
+        return "Локальные настройки проекта сброшены — используются пресеты по умолчанию"
+    ),
+
+    fn switchRenderPreset modeSym = (
+        local targetStr = if modeSym == #draft then "draft" else "final"
+        local lbl = if modeSym == #draft then "Черновой" else "Чистовой"
+
+        -- Автосохранение правок предыдущего режима в память текущего проекта
+        if activeRenderMode != "" and activeRenderMode != targetStr do (
+            local prevSym = if activeRenderMode == "draft" then #draft else #final
+            this.saveRenderPresetScene prevSym silent:true
+        )
+
+        local loadedFrom = ""
+        local ok = false
+
+        if this.hasSceneRps modeSym then (
+            local b64 = getAppData rootNode (this.getSceneRpsAppId modeSym)
+            local tmp = (getDir #temp) + "\\CL_scene_preset_load.rps"
+            try(
+                local bytes = (dotNetClass "System.Convert").FromBase64String b64
+                (dotNetClass "System.IO.File").WriteAllBytes tmp bytes
+                ok = this.loadRenderSetupFromFile tmp
+                try(deleteFile tmp)catch()
+                if ok do loadedFrom = "из проекта"
+            )catch(ok = false)
+        ) else if this.hasDefaultRps modeSym then (
+            ok = this.loadRenderSetupFromFile (this.getDefaultRpsPath modeSym)
+            if ok do loadedFrom = "по умолчанию"
+        ) else (
+            return (lbl + " пресет ещё не задан! Настройте Render Setup и нажмите «Сохранить по умолчанию».")
+        )
+
+        if ok then (
+            activeRenderMode = targetStr
+            try(setAppData rootNode 778862 activeRenderMode)catch()
+            this.updateRenderModeUI()
+            return ("Включён " + lbl + " Render Setup (" + loadedFrom + ") · " + (renderWidth as string) + "x" + (renderHeight as string))
+        ) else (
+            return ("Не удалось загрузить " + lbl + " Render Setup")
         )
     ),
 
@@ -2921,7 +3068,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.5" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.6" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
@@ -3211,8 +3358,17 @@ fn CBH_onCmd s e = (
             ) else g.setStatus "В Batch Render пока нет камер." kind:#err
         )
         "batch_open": (g.openBatchRenderUI())
-        "mode_draft": (g.setStatus (g.applyCoronaRenderMode #draft) kind:#ok)
-        "mode_final": (g.setStatus (g.applyCoronaRenderMode #final) kind:#ok)
+        "rps_save_def_draft": (g.setStatus (g.saveRenderPresetDefault #draft) kind:#ok)
+        "rps_save_def_final": (g.setStatus (g.saveRenderPresetDefault #final) kind:#ok)
+        "rps_save_scn_draft": (g.setStatus (g.saveRenderPresetScene #draft) kind:#ok)
+        "rps_save_scn_final": (g.setStatus (g.saveRenderPresetScene #final) kind:#ok)
+        "rps_reset_scn": (
+            if queryBox "Сбросить локальные настройки Render Setup текущего проекта к пресетам по умолчанию?" title:"Сброс пресетов проекта" do (
+                g.setStatus (g.resetSceneRenderPresets()) kind:#ok
+            )
+        )
+        "mode_draft": (g.setStatus (g.switchRenderPreset #draft) kind:#ok)
+        "mode_final": (g.setStatus (g.switchRenderPreset #final) kind:#ok)
     )
 )
 
