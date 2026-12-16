@@ -25,7 +25,7 @@ CreativeLaunch - лаунчер скриптов для 3ds Max            v1.13
 */
 
 global CL, CL_dlg
-global CL_onCardClick, CL_onStarClick, CL_onCardEnter, CL_onCardLeave, CL_onCatClick, CL_onSearch, CL_onRefresh, CL_onHelp, CL_onStatus, CL_cardOf
+global CL_onCardClick, CL_onStarClick, CL_onCardEnter, CL_onCardLeave, CL_onCatClick, CL_onSearch, CL_onRefresh, CL_onHelp, CL_onStatus, CL_onUpdate, CL_cardOf
 
 /* ---------- удержание .NET-объектов окна ----------
    Шрифты и картинки, отданные элементам окна, держим в глобальных переменных.
@@ -87,7 +87,11 @@ struct CLItem (id, title, subtitle, category, main, icon, dir, order = 100)
 
 struct CLCore
 (
-	version = "1.13",
+	version = "1.14",
+	updateIniUrl = "https://raw.githubusercontent.com/USER/REPO/main/version.ini",
+	remoteVersion = "",
+	remoteZipUrl = "",
+	btnUpdate = undefined,
 	root = "",
 	scriptsDir = "",
 	iniPath = "",
@@ -513,6 +517,15 @@ struct CLCore
 		bHelp.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleCenter
 		bHelp.Cursor = (dotNetClass "System.Windows.Forms.Cursors").Hand
 		bHelp.Anchor = dotNet.combineEnums Anc.Top Anc.Right
+		btnUpdate = mkLabel "Обновить" 8.5 0 6 88 22 theme.accentText bold:true
+		btnUpdate.BackColor = col theme.accent
+		btnUpdate.TextAlign = (dotNetClass "System.Drawing.ContentAlignment").MiddleCenter
+		btnUpdate.Cursor = (dotNetClass "System.Windows.Forms.Cursors").Hand
+		btnUpdate.Anchor = dotNet.combineEnums Anc.Top Anc.Right
+		btnUpdate.Visible = false
+		bot.Controls.Add btnUpdate
+		dotNet.addEventHandler btnUpdate "Click" CL_onUpdate
+		dotNet.setLifetimeControl btnUpdate #dotnet
 		bot.Controls.Add bRef
 		bot.Controls.Add bHelp
 		dotNet.addEventHandler bRef "Click" CL_onRefresh
@@ -537,9 +550,78 @@ struct CLCore
 		-- шрифты карточек создаём заранее, до первой карточки
 		for f in #(#(10.5, true), #(8.5, false), #(13, false), #(9, false), #(9, true)) do (try ((font f[1] bold:f[2]).GetHeight()) catch ())
 		refreshAll()
+		checkForUpdates()
 	),
 
 	-- кнопки внизу справа идут за шириной панели
+	fn compareVersions v1 v2 = (
+		local p1 = filterString (v1 as string) "."
+		local p2 = filterString (v2 as string) "."
+		local n = amax p1.count p2.count
+		for i = 1 to n do (
+			local a = if i <= p1.count then (try(p1[i] as integer)catch(0)) else 0
+			local b = if i <= p2.count then (try(p2[i] as integer)catch(0)) else 0
+			if a == undefined do a = 0
+			if b == undefined do b = 0
+			if a > b do return 1
+			if a < b do return -1
+		)
+		0
+	),
+
+	fn checkForUpdates = (
+		if (findString updateIniUrl "USER/REPO") != undefined do return false
+		try (
+			local spm = dotNetClass "System.Net.ServicePointManager"
+			local spt = dotNetClass "System.Net.SecurityProtocolType"
+			spm.SecurityProtocol = spt.Tls12
+			local wc = dotNetObject "System.Net.WebClient"
+			wc.Encoding = (dotNetClass "System.Text.Encoding").UTF8
+			local tmpIni = (getDir #temp) + "\\CL_version_check.ini"
+			wc.DownloadFile updateIniUrl tmpIni
+			wc.Dispose()
+			if doesFileExist tmpIni do (
+				local rVer = getINISetting tmpIni "CreativeLaunch" "version"
+				local rZip = getINISetting tmpIni "CreativeLaunch" "zip_url"
+				try(deleteFile tmpIni)catch()
+				if rVer != "" and rZip != "" and (compareVersions rVer version) > 0 do (
+					remoteVersion = rVer
+					remoteZipUrl = rZip
+					if btnUpdate != undefined do (
+						btnUpdate.Text = "Обновить v" + rVer
+						btnUpdate.Visible = true
+					)
+					return true
+				)
+			)
+		) catch ()
+		false
+	),
+
+	fn applyUpdate = (
+		if remoteZipUrl == "" do return false
+		if not (queryBox ("Скачать и установить обновление CreativeLaunch v" + remoteVersion + "?\n\nВаши настройки (Избранное) сохранятся.") title:"Обновление CreativeLaunch") do return false
+		try (
+			local spm = dotNetClass "System.Net.ServicePointManager"
+			local spt = dotNetClass "System.Net.SecurityProtocolType"
+			spm.SecurityProtocol = spt.Tls12
+			local wc = dotNetObject "System.Net.WebClient"
+			local tmpZip = (getDir #temp) + "\\CL_update.zip"
+			local tmpDir = (getDir #temp) + "\\CL_update_dir"
+			wc.DownloadFile remoteZipUrl tmpZip
+			wc.Dispose()
+			local rootDir = pathConfig.removePathLeaf (trimRight root "\\")
+			local psCmd = "powershell -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path '" + tmpDir + "') { Remove-Item '" + tmpDir + "' -Recurse -Force }; Expand-Archive -Path '" + tmpZip + "' -DestinationPath '" + tmpDir + "' -Force; Copy-Item -Path '" + tmpDir + "\\*' -Destination '" + rootDir + "' -Recurse -Force; Remove-Item '" + tmpDir + "','" + tmpZip + "' -Recurse -Force\""
+			HiddenDOSCommand psCmd startpath:rootDir
+			messageBox ("Обновление v" + remoteVersion + " установлено! Панель будет перезапущена.") title:"CreativeLaunch"
+			fileIn (root + "CreativeLaunch.ms")
+			true
+		) catch (
+			messageBox ("Не удалось установить обновление:\n" + (getCurrentException())) title:"CreativeLaunch"
+			false
+		)
+	),
+
 	fn placeBottom = (
 		if ui == undefined do return undefined
 		local bot = ui[8]
@@ -604,6 +686,7 @@ fn CL_onRefresh sender e = (
 	local f = CL.root + "CreativeLaunch.ms"
 	if doesFileExist f then fileIn f else CL.refreshAll()
 )
+fn CL_onUpdate sender e = (CL.applyUpdate())
 
 -- клик по нижней строке: полный текст ошибки (его же можно скопировать из Listener, F11)
 fn CL_onStatus sender e = (
