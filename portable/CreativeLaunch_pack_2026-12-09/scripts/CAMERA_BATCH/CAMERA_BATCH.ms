@@ -23,6 +23,7 @@ global rol_CoronaAutoTechMgr
 global g_CoronaAutoTechMgr
 global fn_CoronaAutoTechCamWatch
 global g_CB_FontCache = Dictionary #string
+global g_CB_Regions = #()
 global CBH_onTab, CBH_onCmd, CBH_onTog, CBH_onInpLost, CBH_onInpKey, CBH_onFocusIn, CBH_onFocusOut
 global CBH_onRoomAct, CBH_onRoomCombo, CBH_onCamSel, CBH_onCamDbl, CBH_onGenRoom, CBH_onGenCombo, CBH_onOutCombo
 
@@ -2302,8 +2303,9 @@ struct CoronaAutoTechController
             gp.CloseFigure()
         )
         local rgn = dotNetObject "System.Drawing.Region" gp
-        try(dotNet.setLifetimeControl rgn #dotnet)catch()
-        ctl.Region = rgn
+        if g_CB_Regions == undefined do g_CB_Regions = #()
+        append g_CB_Regions rgn
+        try(ctl.Region = rgn)catch()
         gp.Dispose()
     ),
 
@@ -2513,7 +2515,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.2" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.3" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2792,7 +2794,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.2" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.3" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do

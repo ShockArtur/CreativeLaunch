@@ -8,7 +8,7 @@ PANORAMA LINK - панорамы 360° с Яндекс.Карт для Environme
 3. Позволяет вращать панораму по азимуту (0..360°) прямо из окна.
 */
 
-global PL_dlg, PL_UI
+global PL_dlg, PL_UI, g_PL_Regions = #()
 global PLH_onCmd, PLH_onInpLost, PLH_onInpKey, PLH_onFocusIn, PLH_onFocusOut
 
 try(destroyDialog PL_dlg)catch()
@@ -57,8 +57,9 @@ struct PanoramaLinkUI
 			gp.CloseFigure()
 		)
 		local rgn = dotNetObject "System.Drawing.Region" gp
-		try(dotNet.setLifetimeControl rgn #dotnet)catch()
-		ctl.Region = rgn
+		if g_PL_Regions == undefined do g_PL_Regions = #()
+		append g_PL_Regions rgn
+		try(ctl.Region = rgn)catch()
 		gp.Dispose()
 	),
 	fn mkPanel parent bc = (
