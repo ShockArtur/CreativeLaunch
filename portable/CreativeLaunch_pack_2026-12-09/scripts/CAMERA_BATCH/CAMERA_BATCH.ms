@@ -491,8 +491,27 @@ struct CoronaAutoTechController
     (
         try
         (
-            actionMan.executeAction -43434444 "4096"
-            actionMan.executeAction -43434444 "4096"
+            if (windows.getChildHWND 0 "Batch Render") != undefined do
+            (
+                actionMan.executeAction -43434444 "4096"
+                actionMan.executeAction -43434444 "4096"
+            )
+        )catch()
+    ),
+
+    fn openBatchRenderUI =
+    (
+        try
+        (
+            if (windows.getChildHWND 0 "Batch Render") != undefined then
+            (
+                actionMan.executeAction -43434444 "4096"
+                actionMan.executeAction -43434444 "4096"
+            )
+            else
+            (
+                actionMan.executeAction -43434444 "4096"
+            )
         )catch()
     ),
 
@@ -3079,7 +3098,7 @@ fn CBH_onCmd s e = (
                 g.setStatus "Очередь Batch Render отсортирована, нумерация выровнена (1..N)!" kind:#ok
             ) else g.setStatus "В Batch Render пока нет камер." kind:#err
         )
-        "batch_open": (g.refreshBatchRenderUI())
+        "batch_open": (g.openBatchRenderUI())
     )
 )
 
