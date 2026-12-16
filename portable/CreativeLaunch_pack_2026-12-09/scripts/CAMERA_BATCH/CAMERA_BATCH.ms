@@ -2458,6 +2458,69 @@ struct CoronaAutoTechController
         )
     ),
 
+    fn deleteRoomRow idx = (
+        if idx < 1 or idx > rows.count do return ""
+        local r = rows[idx]
+        local baseRoom = makePrefix r.num r.name
+        local labelRoom = if baseRoom != "" then baseRoom else ("Строка " + (idx as string))
+
+        if not (queryBox ("Удалить комнату '" + labelRoom + "' из списка?") title:"Удаление комнаты") do return ""
+
+        if baseRoom != "" do (
+            local roomCams = #()
+            for c in cameras where (classOf c != Targetobject) do (
+                local parsed = this.parseCameraName c.name
+                if (stricmp parsed[5] baseRoom == 0) or (matchPattern c.name pattern:(baseRoom + "_*") ignoreCase:true) do (
+                    append roomCams c
+                )
+            )
+            local hasViews = false
+            for i = 1 to batchRenderMgr.numViews do (
+                local v = batchRenderMgr.GetView i
+                local vName = if (isValidNode v.camera) then v.camera.name else v.name
+                local parsed = this.parseCameraName vName
+                if (stricmp parsed[5] baseRoom == 0) or (matchPattern vName pattern:(baseRoom + "_*") ignoreCase:true) do hasViews = true
+            )
+
+            if roomCams.count > 0 or hasViews do (
+                if queryBox ("Удалить также присвоенные комнате '" + baseRoom + "' камеры (" + (roomCams.count as string) + " шт.) из сцены и Batch Render?") title:"Удаление камер комнаты" do (
+                    for i = batchRenderMgr.numViews to 1 by -1 do (
+                        local v = batchRenderMgr.GetView i
+                        local vName = if (isValidNode v.camera) then v.camera.name else v.name
+                        local parsed = this.parseCameraName vName
+                        if (stricmp parsed[5] baseRoom == 0) or (matchPattern vName pattern:(baseRoom + "_*") ignoreCase:true) do (
+                            try(batchRenderMgr.DeleteView i)catch()
+                        )
+                    )
+                    for c in roomCams where isValidNode c do (
+                        local tgt = undefined
+                        try(if isProperty c #target do tgt = c.target)catch()
+                        try(delete c)catch()
+                        if isValidNode tgt do try(delete tgt)catch()
+                    )
+                )
+            )
+        )
+
+        if rows.count > 1 then (
+            deleteItem rows idx
+        ) else (
+            rows[1].num = ""
+            rows[1].name = ""
+            rows[1].savedPrefix = ""
+            rows[1].splineHandle = 0
+        )
+        if activeTechRowIdx > rows.count do activeTechRowIdx = rows.count
+        if activeTechRowIdx < 1 do activeTechRowIdx = 1
+
+        saveToScene()
+        rebuildRoomRows()
+        refreshTechGeneratorUI()
+        refreshBatchRenderUI()
+        refreshPreviewListUI()
+        return ("Удалена комната: " + labelRoom)
+    ),
+
     fn rebuildRoomRows = (
         if uiRoomPanel == undefined do return undefined
         uiRoomPanel.Controls.Clear()
@@ -2483,26 +2546,29 @@ struct CoronaAutoTechController
             -- №
             local tNum = mkInp rp r.num ("r_num:" + (i as string)) 24 2 34 22 align:#center keep:false
             -- Название
-            local tName = mkInp rp r.name ("r_name:" + (i as string)) 62 2 134 22 keep:false
+            local tName = mkInp rp r.name ("r_name:" + (i as string)) 62 2 126 22 keep:false
             -- Тип (tech / art)
             local bType = mkBtn rp (if r.type == 2 then "art" else "tech") cInput cText ("r_type:" + (i as string)) fsz:8.0
-            uiPlace bType 200 2 54 22; uiRound bType 6
+            uiPlace bType 192 2 48 22; uiRound bType 6
 
             -- Ш x В
-            local tW = mkInp rp (r.width as string) ("r_w:" + (i as string)) 258 2 46 22 align:#right keep:false
+            local tW = mkInp rp (r.width as string) ("r_w:" + (i as string)) 244 2 44 22 align:#right keep:false
             local bSw = mkBtn rp "⇄" cCard cText ("r_swap:" + (i as string)) fsz:8.5
-            uiPlace bSw 307 2 22 22; uiRound bSw 5
-            local tH = mkInp rp (r.height as string) ("r_h:" + (i as string)) 332 2 46 22 align:#right keep:false
+            uiPlace bSw 290 2 20 22; uiRound bSw 5
+            local tH = mkInp rp (r.height as string) ("r_h:" + (i as string)) 312 2 44 22 align:#right keep:false
 
-            -- Присвоить / AutoTech
+            -- Присвоить / AutoTech / Удалить
             local bAs = mkBtn rp "Присвоить" cCard cText ("r_assign:" + (i as string)) fsz:8.0
-            uiPlace bAs 384 2 72 22; uiRound bAs 6
+            uiPlace bAs 360 2 68 22; uiRound bAs 6
             local bAu = mkBtn rp "AutoTech" cAccent cAccentText ("r_auto:" + (i as string)) bold:true fsz:7.5
-            uiPlace bAu 460 2 64 22; uiRound bAu 6
+            uiPlace bAu 432 2 62 22; uiRound bAu 6
+            local bDel = mkBtn rp "✕" cCard cErr ("r_del:" + (i as string)) bold:true fsz:8.5
+            uiPlace bDel 498 2 26 22; uiRound bDel 6
             try(
                 local tt = dotNetObject "System.Windows.Forms.ToolTip"
                 tt.SetToolTip bAs "Присвоить выделенную или активную камеру этой комнате"
                 tt.SetToolTip bAu "AutoTech: автоматически создать/обновить Tech-камеры по замкнутому сплайну для этой комнаты"
+                tt.SetToolTip bDel "Удалить комнату (с запросом удаления присвоенных камер)"
                 dotNet.setLifetimeControl tt #dotnet
             )catch()
 
@@ -2534,7 +2600,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.3" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.4" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2569,11 +2635,11 @@ struct CoronaAutoTechController
         uiPlace lRTitle 12 6 350 18
         uiPlace (mkLbl cRooms "Вкл" 8.0 cSub align:#center) 8 26 26 16
         uiPlace (mkLbl cRooms "№" 8.0 cSub align:#center) 34 26 34 16
-        uiPlace (mkLbl cRooms "Название" 8.0 cSub) 72 26 134 16
-        uiPlace (mkLbl cRooms "Тип" 8.0 cSub align:#center) 210 26 54 16
-        uiPlace (mkLbl cRooms "Ш" 8.0 cSub align:#center) 268 26 46 16
-        uiPlace (mkLbl cRooms "⇄" 8.0 cSub align:#center) 317 26 22 16
-        uiPlace (mkLbl cRooms "В" 8.0 cSub align:#center) 342 26 46 16
+        uiPlace (mkLbl cRooms "Название" 8.0 cSub) 72 26 126 16
+        uiPlace (mkLbl cRooms "Тип" 8.0 cSub align:#center) 202 26 48 16
+        uiPlace (mkLbl cRooms "Ш" 8.0 cSub align:#center) 254 26 44 16
+        uiPlace (mkLbl cRooms "⇄" 8.0 cSub align:#center) 300 26 20 16
+        uiPlace (mkLbl cRooms "В" 8.0 cSub align:#center) 322 26 44 16
 
         uiRoomPanel = mkPanel cRooms cPanel
         uiPlace uiRoomPanel 10 44 558 198
@@ -2813,7 +2879,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.3" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.4" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
@@ -2902,6 +2968,10 @@ fn CBH_onRoomAct s e = (
         )
         "r_auto": (
             local msg = g.generateAutoTechCamerasForRow idx
+            if msg != "" do g.setStatus msg kind:#ok
+        )
+        "r_del": (
+            local msg = g.deleteRoomRow idx
             if msg != "" do g.setStatus msg kind:#ok
         )
     )
