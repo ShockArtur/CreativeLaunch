@@ -2685,7 +2685,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.8" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.9" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3147,7 +3147,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.8" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.9" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
@@ -3172,9 +3172,9 @@ struct CoronaAutoTechController
         )
 
         if dialogPos != unsupplied then
-            createDialog rol_CoronaAutoTechMgr pos:dialogPos style:#(#style_titlebar, #style_border, #style_sysmenu)
+            createDialog rol_CoronaAutoTechMgr pos:dialogPos style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)
         else
-            createDialog rol_CoronaAutoTechMgr style:#(#style_titlebar, #style_border, #style_sysmenu)
+            createDialog rol_CoronaAutoTechMgr style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)
     )
 )
 
@@ -3334,7 +3334,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v2.8 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v2.9 (CreativeLaunch)\n\n" +
                 "1. Комнаты и Очередь:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +

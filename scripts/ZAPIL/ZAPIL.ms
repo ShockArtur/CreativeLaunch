@@ -82,7 +82,7 @@ try (destroyDialog ZAPIL_dlg) catch ()
 
 struct ZapilCore
 (
-	version = "2.9",
+	version = "2.10",
 	prefix = "ZAPIL",
 	lastErr = "",
 	notes = #(),
@@ -593,4 +593,4 @@ rollout ZAPIL_dlg ("ZAPIL " + ZAPIL.version + " - усовка 45") width:300 he
 	on ZAPIL_dlg close do (try (ZAPIL_UI.shutdown()) catch ())
 )
 
-createDialog ZAPIL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu)
+createDialog ZAPIL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)

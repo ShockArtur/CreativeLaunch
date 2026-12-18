@@ -87,7 +87,7 @@ try (destroyDialog MOLD_dlg) catch ()
 
 struct MoldCore
 (
-	version = "1.7",
+	version = "1.8",
 	prefix = "CL",
 	lastErr = "",
 	bgCol = color 36 31 27,
@@ -2038,4 +2038,4 @@ rollout MOLD_dlg ("MOLDING " + MOLD.version) width:460 height:820
 	on MOLD_dlg close do (MOLD_UI.shutdown())
 )
 
-createDialog MOLD_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_resizing)
+createDialog MOLD_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)

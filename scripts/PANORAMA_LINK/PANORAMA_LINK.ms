@@ -196,7 +196,7 @@ struct PanoramaLinkUI
 		)
 		root.Controls.Add ic; roundIt ic 8
 		local ttl = mkLbl root "PANORAMA LINK" 12.0 cText bold:true; place ttl 54 8 280 22
-		local sub = mkLbl root "Яндекс.Карты 360° → Environment 3ds Max · v1.0" 8.5 cSub; place sub 54 28 340 16
+		local sub = mkLbl root "Яндекс.Карты 360° → Environment 3ds Max · v1.1" 8.5 cSub; place sub 54 28 340 16
 		local bHelp = mkBtn root "?" cCard cText "help" bold:true fsz:10.0
 		place bHelp 420 12 28 28; roundIt bHelp 0
 
@@ -262,7 +262,7 @@ fn PLH_onCmd s e = (
 	case (s.Tag as string) of (
 		"help": (
 			messageBox (
-				"PANORAMA LINK v1.0\n\n" +
+				"PANORAMA LINK v1.1\n\n" +
 				"1. Нажмите «ЗАПУСТИТЬ PANORAMALINK» — откроется веб-приложение в браузере.\n" +
 				"2. Вставьте ссылку на панораму Яндекс.Карт (оставьте режим «Сфера 2:1») и сохраните JPG/PNG.\n" +
 				"3. Нажмите «Обзор...», выберите скачанный файл и нажмите «НАЗНАЧИТЬ В ENVIRONMENT».\n" +
@@ -286,11 +286,11 @@ fn PLH_onCmd s e = (
 	)
 )
 
-rollout PL_dlg "PANORAMA LINK v1.0" width:460 height:360
+rollout PL_dlg "PANORAMA LINK v1.1" width:460 height:360
 (
 	dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:460 height:360
 	on PL_dlg open do (PL_UI.buildWin rootCtl)
 	on PL_dlg close do (enableAccelerators = true)
 )
 
-createDialog PL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu)
+createDialog PL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)

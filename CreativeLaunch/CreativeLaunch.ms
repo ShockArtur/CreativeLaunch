@@ -87,7 +87,7 @@ struct CLItem (id, title, subtitle, category, main, icon, dir, order = 100)
 
 struct CLCore
 (
-	version = "1.18",
+	version = "1.19",
 	updateIniUrl = "https://raw.githubusercontent.com/ShockArtur/CreativeLaunch/main/version.ini",
 	remoteVersion = "",
 	remoteZipUrl = "",
@@ -782,7 +782,7 @@ rollout CL_dlg "CreativeLaunch" width:300 height:720
 	on CL_dlg close do (CL.ui = undefined)
 )
 
-createDialog CL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_resizing)
+createDialog CL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
 try (
 	cui.RegisterDialogBar CL_dlg minSize:[240, 320] maxSize:[-1, -1] style:#(#cui_dock_left, #cui_dock_right, #cui_floatable, #cui_handles)
 	cui.DockDialogBar CL_dlg #cui_dock_right

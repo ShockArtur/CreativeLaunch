@@ -40,7 +40,7 @@ try (destroyDialog WP_dlg) catch ()
 struct WPUI
 (
 	dir = "",
-	version = "2.6",
+	version = "2.7",
 	root = undefined, prev = undefined,
 
 	-- состояние
@@ -637,4 +637,4 @@ rollout WP_dlg ("WOOD PARKET " + WP_UI.version) width:520 height:800
 	)
 )
 
-createDialog WP_dlg style:#(#style_titlebar, #style_border, #style_sysmenu)
+createDialog WP_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)

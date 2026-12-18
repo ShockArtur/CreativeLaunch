@@ -55,7 +55,7 @@ try (destroyDialog MT_dlg) catch ()
 struct MTUI
 (
 	dir = "",
-	version = "2.8",
+	version = "2.9",
 	root = undefined, prev = undefined,
 
 	-- состояние
@@ -731,4 +731,4 @@ rollout MT_dlg ("MARBLE TILES " + MT_UI.version) width:520 height:830
 	)
 )
 
-createDialog MT_dlg style:#(#style_titlebar, #style_border, #style_sysmenu)
+createDialog MT_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox)
