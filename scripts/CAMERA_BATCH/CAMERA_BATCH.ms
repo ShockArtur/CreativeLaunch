@@ -683,14 +683,60 @@ struct CoronaAutoTechController
     ),
 
     -- =========================================================================
-    -- ПРЕСЕТЫ ПОСТОБРАБОТКИ CORONA (.CONF) И УПРАВЛЕНИЕ TONE MAPPING
+    -- ПРЕСЕТЫ TONE MAPPING CORONA (.CONF) И УПРАВЛЕНИЕ КАМЕРАМИ
     -- =========================================================================
-    fn applyPostprocessConfToCamera cam confPath =
+    fn hasCoronaPostFp =
+    (
+        try((CoronaRenderer.CoronaFp.loadPostSettings != undefined) and (CoronaRenderer.CoronaFp.savePostSettings != undefined))catch(false)
+    ),
+
+    fn saveVfbBackup =
+    (
+        if not (hasCoronaPostFp()) do return ""
+        local hasPipe = try(renderers.current.colormap_pipeline != undefined)catch(false)
+        if not hasPipe do return ""
+        local tmpFile = (getDir #temp) + "\\CL_vfb_backup_" + ((timeStamp() as integer) as string) + ".conf"
+        try
+        (
+            CoronaRenderer.CoronaFp.savePostSettings tmpFile
+            if doesFileExist tmpFile do return tmpFile
+        )catch()
+        return ""
+    ),
+
+    fn restoreVfbBackup tmpFile =
+    (
+        if tmpFile == undefined or tmpFile == "" do return false
+        if doesFileExist tmpFile do
+        (
+            try(CoronaRenderer.CoronaFp.loadPostSettings tmpFile)catch()
+            try(deleteFile tmpFile)catch()
+        )
+        return true
+    ),
+
+    fn getTargetCameraForToneMapping =
+    (
+        local targetCam = undefined
+        if isUIDisplayed() do
+        (
+            local sIdx = getSelectedCamIdx()
+            if sIdx > 0 and sIdx <= camListNodes.count do targetCam = camListNodes[sIdx]
+        )
+        if not (isValidNode targetCam) and selection.count == 1 and (superClassOf selection[1] == camera) do
+            targetCam = selection[1]
+        if not (isValidNode targetCam) do targetCam = viewport.getCamera()
+        return targetCam
+    ),
+
+    fn applyPostprocessConfToCamera cam confPath restoreVfb:true =
     (
         if not (isValidNode cam) do return false
+        if not (isProperty cam #colorMappingPipeline) or not (isProperty cam #colorMappingOverride) do return false
         if not (doesFileExist confPath) do return false
-        if (execute "CoronaRenderer.CoronaFp.loadPostSettings") == undefined do return false
+        if not (hasCoronaPostFp()) do return false
 
+        local backupFile = if restoreVfb then (this.saveVfbBackup()) else ""
         local ok = false
         try
         (
@@ -705,7 +751,8 @@ struct CoronaAutoTechController
             )
         )catch(ok = false)
 
-        try(setAppData cam 778840 confPath)catch()
+        if restoreVfb do this.restoreVfbBackup backupFile
+        if ok do try(setAppData cam 778840 confPath)catch()
         return ok
     ),
 
@@ -722,83 +769,96 @@ struct CoronaAutoTechController
     (
         if not (doesFileExist presetConfPath) do
         (
-            messageBox ("Файл пресета не найден:\n" + presetConfPath) title:"Ошибка"
+            messageBox ("Файл пресета Tone Mapping не найден:\n" + presetConfPath) title:"Ошибка"
             return ""
         )
-        if not (isUIDisplayed()) do return ""
-        local sIdx = getSelectedCamIdx()
-        if sIdx < 1 or sIdx > camListNodes.count do
+        local c = this.getTargetCameraForToneMapping()
+        if not (isValidNode c) do
         (
-            messageBox "Выберите камеру в списке!" title:"Внимание"
+            messageBox "Выберите камеру в списке, в сцене или перейдите в вид из камеры!" title:"Внимание"
             return ""
         )
-        local c = camListNodes[sIdx]
-        if this.applyPostprocessConfToCamera c presetConfPath then
-            ("Пресет применён к камере [" + c.name + "]")
+        if not (isProperty c #colorMappingPipeline) or not (isProperty c #colorMappingOverride) do
+        (
+            messageBox ("Камера [" + c.name + "] не поддерживает Corona Tone Mapping (требуется CoronaCam).") title:"Внимание"
+            return ""
+        )
+        if this.applyPostprocessConfToCamera c presetConfPath restoreVfb:true then
+            ("Пресет Tone Mapping применён к камере [" + c.name + "]")
         else
-            "Не удалось применить пресет к выбранной камере."
+            "Не удалось применить пресет Tone Mapping к выбранной камере."
     ),
 
     fn applyPresetToRoomCameras rowIdx =
     (
         if not (doesFileExist presetConfPath) do
         (
-            messageBox ("Файл пресета не найден:\n" + presetConfPath) title:"Ошибка"
+            messageBox ("Файл пресета Tone Mapping не найден:\n" + presetConfPath) title:"Ошибка"
             return ""
         )
         if rowIdx < 1 or rowIdx > rows.count do return ""
         local baseRoom = makePrefix rows[rowIdx].num rows[rowIdx].name
         if baseRoom == "" do return ""
 
+        local backupFile = this.saveVfbBackup()
         local count = 0
-        for c in cameras where classOf c != Targetobject do
+        for c in cameras where (classOf c != Targetobject) and (isProperty c #colorMappingPipeline) and (isProperty c #colorMappingOverride) do
         (
             local parsed = this.parseCameraName c.name
             if (stricmp parsed[5] baseRoom == 0) or (matchPattern c.name pattern:(baseRoom + "_*") ignoreCase:true) do
             (
-                if this.applyPostprocessConfToCamera c presetConfPath do count += 1
+                if this.applyPostprocessConfToCamera c presetConfPath restoreVfb:false do count += 1
             )
         )
-        return ("Пресет применён к камерам комнаты [" + baseRoom + "]: " + (count as string) + " шт.")
+        this.restoreVfbBackup backupFile
+        return ("Пресет Tone Mapping применён к камерам [" + baseRoom + "]: " + (count as string) + " шт.")
     ),
 
     fn applyPresetToAllCameras =
     (
         if not (doesFileExist presetConfPath) do
         (
-            messageBox ("Файл пресета не найден:\n" + presetConfPath) title:"Ошибка"
+            messageBox ("Файл пресета Tone Mapping не найден:\n" + presetConfPath) title:"Ошибка"
             return ""
         )
+        local backupFile = this.saveVfbBackup()
         local count = 0
         for c in cameras where (classOf c != Targetobject) and (isProperty c #colorMappingPipeline) and (isProperty c #colorMappingOverride) do
         (
-            if this.applyPostprocessConfToCamera c presetConfPath do count += 1
+            if this.applyPostprocessConfToCamera c presetConfPath restoreVfb:false do count += 1
         )
-        return ("Пресет применён ко ВСЕМ камерам сцены (" + (count as string) + " шт.)")
+        this.restoreVfbBackup backupFile
+        return ("Пресет Tone Mapping применён ко ВСЕМ камерам (" + (count as string) + " шт.)")
     ),
 
     fn resetSelectedCameraPreset =
     (
-        if not (isUIDisplayed()) do return ""
-        local sIdx = getSelectedCamIdx()
-        if sIdx < 1 or sIdx > camListNodes.count do return ""
-        local c = camListNodes[sIdx]
+        local c = this.getTargetCameraForToneMapping()
+        if not (isValidNode c) do
+        (
+            messageBox "Выберите камеру в списке или в сцене!" title:"Внимание"
+            return ""
+        )
         this.resetCameraPostprocess c
-        return ("Пресет сброшен для камеры: " + c.name + " (использует глобальные настройки)")
+        return ("Пресет Tone Mapping сброшен для камеры: " + c.name + " (использует глобальные настройки)")
     ),
 
     fn bakeVfbToneMappingToSelectedCamera =
     (
-        local targetCam = undefined
-        if isUIDisplayed() do
-        (
-            local sIdx = getSelectedCamIdx()
-            if sIdx > 0 and sIdx <= camListNodes.count do targetCam = camListNodes[sIdx]
-        )
-        if not (isValidNode targetCam) do targetCam = viewport.getCamera()
+        local targetCam = this.getTargetCameraForToneMapping()
         if not (isValidNode targetCam) do
         (
-            messageBox "Выберите камеру в списке или перейдите в вид из камеры!" title:"Внимание"
+            messageBox "Выберите камеру в списке, в сцене или перейдите в вид из камеры!" title:"Внимание"
+            return ""
+        )
+        if not (isProperty targetCam #colorMappingPipeline) or not (isProperty targetCam #colorMappingOverride) do
+        (
+            messageBox ("Камера [" + targetCam.name + "] не поддерживает Corona Tone Mapping (требуется CoronaCam).") title:"Внимание"
+            return ""
+        )
+        if not (hasCoronaPostFp()) do
+        (
+            messageBox "Corona Renderer не активен или не поддерживает экспорт Tone Mapping." title:"Внимание"
             return ""
         )
 
@@ -809,24 +869,40 @@ struct CoronaAutoTechController
             return ""
         )
 
-        if isProperty targetCam #colorMappingPipeline do targetCam.colorMappingPipeline = globalPipeline
-        if isProperty targetCam #colorMappingOverride do targetCam.colorMappingOverride = true
+        local tmpBakeConf = (getDir #temp) + "\\CL_vfb_bake_" + ((timeStamp() as integer) as string) + ".conf"
+        local ok = false
+        try
+        (
+            CoronaRenderer.CoronaFp.savePostSettings tmpBakeConf
+            if doesFileExist tmpBakeConf do
+            (
+                ok = this.applyPostprocessConfToCamera targetCam tmpBakeConf restoreVfb:false
+                try(deleteFile tmpBakeConf)catch()
+            )
+        )catch(ok = false)
 
-        return ("Tone Mapping из VFB успешно запечён в камеру: " + targetCam.name)
+        if not ok do
+        (
+            try
+            (
+                targetCam.colorMappingPipeline = copy globalPipeline
+                targetCam.colorMappingOverride = true
+                ok = true
+            )catch(ok = false)
+        )
+
+        if ok then
+            return ("Tone Mapping из VFB запечён в камеру (независимая копия): " + targetCam.name)
+        else
+            return ("Не удалось запечь Tone Mapping в камеру: " + targetCam.name)
     ),
 
     fn loadCamToneMappingToVfb =
     (
-        local targetCam = undefined
-        if isUIDisplayed() do
-        (
-            local sIdx = getSelectedCamIdx()
-            if sIdx > 0 and sIdx <= camListNodes.count do targetCam = camListNodes[sIdx]
-        )
-        if not (isValidNode targetCam) do targetCam = viewport.getCamera()
+        local targetCam = this.getTargetCameraForToneMapping()
         if not (isValidNode targetCam) do
         (
-            messageBox "Выберите камеру в списке или перейдите в вид из камеры!" title:"Внимание"
+            messageBox "Выберите камеру в списке, в сцене или перейдите в вид из камеры!" title:"Внимание"
             return ""
         )
 
@@ -837,7 +913,9 @@ struct CoronaAutoTechController
             return ""
         )
 
-        try(renderers.current.colormap_pipeline = camPipeline)catch()
+        local ok = false
+        try(renderers.current.colormap_pipeline = copy camPipeline; ok = true)catch()
+        if not ok do try(renderers.current.colormap_pipeline = camPipeline; ok = true)catch()
         return ("Tone Mapping камеры " + targetCam.name + " загружен в VFB.")
     ),
 
@@ -2606,7 +2684,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.6" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.7" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -2794,8 +2872,8 @@ struct CoronaAutoTechController
 
         local sepRps2 = mkPanel cPre cLine; uiPlace sepRps2 12 90 552 1
 
-        local lPConf = mkLbl cPre "Пресет (.conf):" 8.5 cSub; uiPlace lPConf 12 98 86 22
-        uiConfPath = mkInp cPre presetConfPath "conf_path" 102 98 380 22
+        local lPConf = mkLbl cPre "Пресеты Tone Mapping:" 8.5 cSub; uiPlace lPConf 12 98 148 22
+        uiConfPath = mkInp cPre presetConfPath "conf_path" 164 98 318 22
         local bBrConf = mkBtn cPre "Обзор..." cCard cText "conf_browse" fsz:8.5
         uiPlace bBrConf 488 98 76 22; uiRound bBrConf 6
 
@@ -3242,10 +3320,12 @@ fn CBH_onCmd s e = (
             return()
         )
     )
+    if g.uiConfPath != undefined do g.presetConfPath = g.uiConfPath.Text
+    if g.uiOutDir != undefined do g.outDir = g.uiOutDir.Text
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v2.6 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v2.7 (CreativeLaunch)\n\n" +
                 "1. Комнаты и Очередь:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
@@ -3254,7 +3334,7 @@ fn CBH_onCmd s e = (
                 "   • Выберите замкнутый сплайн (Rectangle / Line), задайте камеры по стенам и нажмите «Создать».\n\n" +
                 "3. Пресеты и Batch:\n" +
                 "   • «Черновой ↔ Чистовой» — переключение полного Render Setup (.rps) и разрешения. «По умолч.» сохраняет для всех проектов, «В проект» — только в текущую сцену.\n" +
-                "   • Пресеты .conf, масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render."
+                "   • Пресеты Tone Mapping (.conf), масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render."
             ) title:"Справка — CAMERA BATCH"
         )
         "add_row": (g.addRoomRow(); g.rebuildRoomRows(); g.refreshTechGeneratorUI(); g.setStatus "Добавлена новая комната" kind:#ok)
