@@ -574,14 +574,15 @@ struct CoronaAutoTechController
         for it in items do uiCamList.Items.Add it
 
         local selIdx = 0
-        if selectCam != undefined then
+        if selectCam != undefined do
             selIdx = findItem camListNodes selectCam
-        else if items.count > 0 then
+        if selIdx == 0 and items.count > 0 do
             selIdx = 1
 
         if selIdx > 0 and selIdx <= camListNodes.count then
         (
             uiCamList.SelectedIndex = selIdx - 1
+            try(uiCamList.TopIndex = if selIdx > 3 then (selIdx - 3) else 0)catch()
             local c = camListNodes[selIdx]
             local res = getResolutionForCamera c
             local frm = getFrameForCamera c
@@ -2684,7 +2685,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.7" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.8" 8.5 cSub
         uiPlace lbSub 54 28 440 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3146,14 +3147,22 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.6" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.8" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             on rol_CoronaAutoTechMgr open do
             (
                 g_CoronaAutoTechMgr.buildWin rootCtl
                 g_CoronaAutoTechMgr.refreshTechGeneratorUI()
-                g_CoronaAutoTechMgr.refreshPreviewListUI()
+                local initCam = undefined
+                if selection.count == 1 and (superClassOf selection[1] == camera) then
+                    initCam = selection[1]
+                else if selection.count == 1 and (classOf selection[1] == Targetobject) do
+                (
+                    for c in cameras where (classOf c != Targetobject) and c.target == selection[1] do (initCam = c; exit)
+                )
+                if not (isValidNode initCam) do initCam = viewport.getCamera()
+                g_CoronaAutoTechMgr.refreshPreviewListUI selectCam:initCam
             )
             on rol_CoronaAutoTechMgr close do
             (
@@ -3325,7 +3334,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v2.7 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v2.8 (CreativeLaunch)\n\n" +
                 "1. Комнаты и Очередь:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
