@@ -1,5 +1,5 @@
 /*
-ZAPIL - усовка 45 в один клик                         v2.12
+ZAPIL - усовка 45 в один клик                         v2.13
 3ds Max 2022-2027
 
 Для моделей FloorGenerator (и любых плиток/панелей), сходящихся на внешнем углу.
@@ -82,7 +82,7 @@ try (destroyDialog ZAPIL_dlg) catch ()
 
 struct ZapilCore
 (
-	version = "2.12",
+	version = "2.13",
 	prefix = "ZAPIL",
 	lastErr = "",
 	notes = #(),
@@ -186,18 +186,19 @@ struct ZapilCore
 	),
 
 	-- проверка по поперечным сечениям треугольников вдоль линии стыка:
-	-- плитка должна подходить к углу со стороны -u и не продолжаться сразу за угол в +u
-	fn isOuterSide verts faces p e na u eStart eEnd thick lim tol = (
+	-- inner=false (внешний Г-угол): плитка подходит со стороны -u и не идёт дальше за угол в +u
+	-- inner=true  (внутренний Г-угол, например стена и потолок проёма): плитка идёт в +u и не проходит сквозь угол в -u (отсекает Т-стыки)
+	fn isCornerSide verts faces p e na u eStart eEnd thick lim tol inner:false = (
 		local probes = if eEnd <= (eStart + (mm 1.0)) then #((eStart + eEnd) * 0.5) else (
 			local sp = eEnd - eStart
 			#(eStart + sp * 0.25, eStart + sp * 0.5, eStart + sp * 0.75)
 		)
-		local beforeLo = -(lim + (mm 40.0))
-		local beforeHi = -(mm 0.5)
-		local afterLo = tol + (mm 1.0)
-		local afterHi = tol + (mm 25.0)
+		local bodyLo = if inner then (mm 0.5) else -(lim + (mm 40.0))
+		local bodyHi = if inner then (lim + (mm 40.0)) else -(mm 0.5)
+		local pastLo = if inner then -(tol + (mm 25.0)) else (tol + (mm 1.0))
+		local pastHi = if inner then -(tol + (mm 1.0)) else (tol + (mm 25.0))
 		local depthLo = -(thick + lim)
-		local hasBefore = false
+		local hasBody = false
 
 		for f = 1 to faces.count do (
 			local fc = faces[f]
@@ -225,13 +226,13 @@ struct ZapilCore
 						if x < xLo do xLo = x; if x > xHi do xHi = x; hit = true
 					)
 					if hit do (
-						if xHi >= afterLo and xLo <= afterHi do return false
-						if xHi >= beforeLo and xLo <= beforeHi do hasBefore = true
+						if xHi >= pastLo and xLo <= pastHi do return false
+						if xHi >= bodyLo and xLo <= bodyHi do hasBody = true
 					)
 				)
 			)
 		)
-		hasBefore
+		hasBody
 	),
 
 	-- план запила для пары: #(#(индексы, сдвиги, направление) для A, то же для B) или undefined
@@ -243,91 +244,97 @@ struct ZapilCore
 		if (abs (dot na0 nb0)) > 0.985 do return undefined          -- почти параллельны - это не угол
 		local maxThick = amax thickA thickB
 		local lim = grab + 2.0 * maxThick                           -- радиус поиска краевых вершин у линии угла
-		local tol = amax (mm 5.0) (grab * 0.8 + maxThick * 0.5)     -- допуск на выступ за внешний угол
+		local tolOuter = amax (mm 5.0) (grab * 0.8 + maxThick * 0.5)
+		local tolInner = amax (mm 5.0) (grab * 0.8 + maxThick)
 		local h = gap * 0.5
+		local modes = if (fa != 0 or fb != 0) then #(false, true) else #(false)
 
-		for sA in #(1.0, -1.0) do (
-			if fa != 0 and (sA as integer) != fa do continue
-			for sB in #(1.0, -1.0) do (
-				if fb != 0 and (sB as integer) != fb do continue
-				local na = na0 * sA
-				local nb = nb0 * sB
-				local k = dot na nb
-				if (abs k) > 0.985 do continue
-				local dA = -1e30
-				for v in va do (local d = dot v na; if d > dA do dA = d)
-				local dB = -1e30
-				for v in vb do (local d = dot v nb; if d > dB do dB = d)
-				-- линия внешнего угла = пересечение лицевых плоскостей
-				local den = 1.0 - k * k
-				local p = (na * (dA - dB * k) + nb * (dB - dA * k)) / den
-				local e = normalize (cross na nb)
-				-- находим участок стыка вдоль линии e по вершинам вблизи самой линии угла
-				local eMinA = 1e30; local eMaxA = -1e30; local cntA = 0
-				for v in va do (
-					local r = v - p
-					local te = dot r e
-					if (length (r - e * te)) < lim do (
-						if te < eMinA do eMinA = te
-						if te > eMaxA do eMaxA = te
-						cntA += 1
-					)
-				)
-				if cntA == 0 do continue
-				local eMinB = 1e30; local eMaxB = -1e30; local cntB = 0
-				for v in vb do (
-					local r = v - p
-					local te = dot r e
-					if (length (r - e * te)) < lim do (
-						if te < eMinB do eMinB = te
-						if te > eMaxB do eMaxB = te
-						cntB += 1
-					)
-				)
-				if cntB == 0 do continue
-				local eStart = amax eMinA eMinB
-				local eEnd = amin eMaxA eMaxB
-				if eEnd < (eStart - grab) do continue
-				-- плоскость скоса и направления вдоль плиток к линии угла
-				local m = normalize (na - nb)
-				local uA = normalize (nb - na * k)
-				local uB = normalize (na - nb * k)
-				-- проверяем по сечениям полигонов, что это действительно внешний угол (не внутренний и не Т-стык)
-				if not (isOuterSide va faFaces p e na uA eStart eEnd thickA lim tol) do continue
-				if not (isOuterSide vb fbFaces p e nb uB eStart eEnd thickB lim tol) do continue
-				local muA = dot m uA
-				local muB = dot m uB
-				-- запас lim на концах стыка гарантирует захват угловых вершин проёма без цепляния дальних швов стены
-				local eLo = eStart - lim
-				local eHi = eEnd + lim
-				local idxA = #(); local tA = #()
-				for i = 1 to va.count do (
-					local r = va[i] - p
-					local te = dot r e
-					if te >= eLo and te <= eHi do (
-						local s = dot r m
-						if (abs s) < grab and (length (r - e * te)) < lim do (
-							append idxA i
-							append tA ((h - s) / muA)
+		for isInner in modes do (
+			local tol = if isInner then tolInner else tolOuter
+			local hs = if isInner then -h else h
+			for sA in #(1.0, -1.0) do (
+				if fa != 0 and (sA as integer) != fa do continue
+				for sB in #(1.0, -1.0) do (
+					if fb != 0 and (sB as integer) != fb do continue
+					local na = na0 * sA
+					local nb = nb0 * sB
+					local k = dot na nb
+					if (abs k) > 0.985 do continue
+					local dA = -1e30
+					for v in va do (local d = dot v na; if d > dA do dA = d)
+					local dB = -1e30
+					for v in vb do (local d = dot v nb; if d > dB do dB = d)
+					-- линия угла = пересечение лицевых плоскостей
+					local den = 1.0 - k * k
+					local p = (na * (dA - dB * k) + nb * (dB - dA * k)) / den
+					local e = normalize (cross na nb)
+					-- находим участок стыка вдоль линии e по вершинам вблизи самой линии угла
+					local eMinA = 1e30; local eMaxA = -1e30; local cntA = 0
+					for v in va do (
+						local r = v - p
+						local te = dot r e
+						if (length (r - e * te)) < lim do (
+							if te < eMinA do eMinA = te
+							if te > eMaxA do eMaxA = te
+							cntA += 1
 						)
 					)
-				)
-				local idxB = #(); local tB = #()
-				for i = 1 to vb.count do (
-					local r = vb[i] - p
-					local te = dot r e
-					if te >= eLo and te <= eHi do (
-						local s = dot r m
-						if (abs s) < grab and (length (r - e * te)) < lim do (
-							append idxB i
-							append tB (-(h + s) / muB)
+					if cntA == 0 do continue
+					local eMinB = 1e30; local eMaxB = -1e30; local cntB = 0
+					for v in vb do (
+						local r = v - p
+						local te = dot r e
+						if (length (r - e * te)) < lim do (
+							if te < eMinB do eMinB = te
+							if te > eMaxB do eMaxB = te
+							cntB += 1
 						)
 					)
+					if cntB == 0 do continue
+					local eStart = amax eMinA eMinB
+					local eEnd = amin eMaxA eMaxB
+					if eEnd < (eStart - grab) do continue
+					-- плоскость скоса и направления вдоль плиток
+					local m = normalize (na - nb)
+					local uA = normalize (nb - na * k)
+					local uB = normalize (na - nb * k)
+					-- проверяем по сечениям полигонов тип угла (внешний/внутренний Г-угол, отсекая Т-стыки)
+					if not (isCornerSide va faFaces p e na uA eStart eEnd thickA lim tol inner:isInner) do continue
+					if not (isCornerSide vb fbFaces p e nb uB eStart eEnd thickB lim tol inner:isInner) do continue
+					local muA = dot m uA
+					local muB = dot m uB
+					-- запас lim на концах стыка гарантирует захват угловых вершин проёма без цепляния дальних швов стены
+					local eLo = eStart - lim
+					local eHi = eEnd + lim
+					local idxA = #(); local tA = #()
+					for i = 1 to va.count do (
+						local r = va[i] - p
+						local te = dot r e
+						if te >= eLo and te <= eHi do (
+							local s = dot r m
+							if (abs s) < grab and (length (r - e * te)) < lim do (
+								append idxA i
+								append tA ((hs - s) / muA)
+							)
+						)
+					)
+					local idxB = #(); local tB = #()
+					for i = 1 to vb.count do (
+						local r = vb[i] - p
+						local te = dot r e
+						if te >= eLo and te <= eHi do (
+							local s = dot r m
+							if (abs s) < grab and (length (r - e * te)) < lim do (
+								append idxB i
+								append tB (-(hs + s) / muB)
+							)
+						)
+					)
+					if idxA.count > 0 and idxB.count > 0 do return #(#(idxA, tA, uA), #(idxB, tB, uB))
 				)
-				if idxA.count > 0 and idxB.count > 0 do return #(#(idxA, tA, uA), #(idxB, tB, uB))
 			)
 		)
-		append notes (a.name + " / " + b.name + ": не внешний угол или нет вершин в зоне Захвата")
+		append notes (a.name + " / " + b.name + ": не Г-образный угол или нет вершин в зоне Захвата")
 		undefined
 	),
 
