@@ -1,5 +1,5 @@
 /*
-ZAPIL - усовка 45 в один клик                         v2.13
+ZAPIL - усовка 45 в один клик                         v2.14
 3ds Max 2022-2027
 
 Для моделей FloorGenerator (и любых плиток/панелей), сходящихся на внешнем углу, а также в дверных/оконных проёмах (стена + откосы и внутренние Г-углы).
@@ -29,7 +29,7 @@ global ZAPIL, ZAPIL_dlg
 -- обработчики окна объявляем глобальными: лаунчер грузит скрипт через fileIn из функции,
 -- и без этого они остаются локальными и dotNet.addEventHandler получает undefined
 global ZAPILUI_apply, ZAPILUI_onKey, ZAPILUI_onLeave, ZAPILUI_onFocusIn, ZAPILUI_onFocusOut
-global ZAPILUI_onMake, ZAPILUI_onClear, ZAPILUI_onStatus
+global ZAPILUI_onMake, ZAPILUI_onClear, ZAPILUI_onStatus, ZAPILUI_onHelp
 
 /* ---------- удержание .NET-объектов окна ----------
    Шрифты и картинки, отданные элементам окна, держим в глобальных переменных.
@@ -84,7 +84,7 @@ try (destroyDialog ZAPIL_dlg) catch ()
 
 struct ZapilCore
 (
-	version = "2.13",
+	version = "2.14",
 	prefix = "ZAPIL",
 	lastErr = "",
 	notes = #(),
@@ -433,7 +433,7 @@ struct ZapilUI
 	dir = "",
 	root = undefined, prev = undefined,
 	tbGap = undefined, tbGrab = undefined,
-	btnMake = undefined, btnClear = undefined, lbState = undefined, stDot = undefined,
+	btnMake = undefined, btnClear = undefined, btnHelp = undefined, lbState = undefined, stDot = undefined,
 	gapV = 1.0, grabV = 30.0,
 	lastErr = "",
 	pW = 300, pH = 410,
@@ -626,9 +626,12 @@ struct ZapilUI
 		if im != undefined do ic.Image = im
 		root.Controls.Add ic
 		local t = mkLabel root ("ZAPIL " + ZAPIL.version) 11.5 cText bold:true
-		place t 52 8 220 22
+		place t 52 8 206 22
 		local s = mkLabel root "Усовка плитки 45° в один клик" 8.5 cSub
-		place s 52 28 220 16
+		place s 52 28 206 16
+		btnHelp = mkButton root "?" cCard cText bold:true fsz:9.5
+		place btnHelp 264 12 24 24
+		roundIt btnHelp 6
 		-- превью
 		local cardP = mkPanel root cPanel
 		place cardP 12 50 276 132
@@ -659,8 +662,9 @@ struct ZapilUI
 		lbState.Cursor = hand()
 		dotNet.addEventHandler btnMake "Click" ZAPILUI_onMake
 		dotNet.addEventHandler btnClear "Click" ZAPILUI_onClear
+		dotNet.addEventHandler btnHelp "Click" ZAPILUI_onHelp
 		dotNet.addEventHandler lbState "Click" ZAPILUI_onStatus
-		for c in #(btnMake, btnClear, lbState) do dotNet.setLifetimeControl c #dotnet
+		for c in #(btnMake, btnClear, btnHelp, lbState) do dotNet.setLifetimeControl c #dotnet
 		draw()
 	),
 
@@ -691,6 +695,20 @@ struct ZapilUI
 			if vw != undefined do grabV = amin 300.0 (amax 1.0 vw)
 			tbGrab.Text = formattedPrint grabV format:".1f"
 		)
+	),
+
+	fn showHelp = (
+		local msg = "ZAPIL " + ZAPIL.version + " — усовка плитки 45° в один клик\n\n"
+		msg += "Как пользоваться:\n"
+		msg += "1. Выдели 2 или более моделей (плитки FloorGenerator, панели), сходящиеся в углу (внешнем, в проёме или внутреннем Г-углу).\n"
+		msg += "2. Нажми «ЗАПИЛ 45».\n\n"
+		msg += "Параметры:\n"
+		msg += "• Щель — зазор между плитками в стыке, мм.\n"
+		msg += "• Захват — расстояние от линии угла для поиска краевых вершин, мм.\n\n"
+		msg += "ВАЖНО:\n"
+		msg += "• Плитка должна приходить к углу физически корректно (без выступающих плеч и ухода одной плоскости под другую — такие Т-стыки скрипт пропускает).\n"
+		msg += "• После запила не меняй параметры FloorGenerator — сначала нажми «Убрать запил», поправь плитку и нажми «ЗАПИЛ 45» снова."
+		messageBox msg title:("ZAPIL " + ZAPIL.version + " — Справка")
 	),
 
 	fn doMake = (
@@ -732,6 +750,7 @@ fn ZAPILUI_onFocusIn sender e = (enableAccelerators = false)
 fn ZAPILUI_onFocusOut sender e = (enableAccelerators = true)
 fn ZAPILUI_onMake sender e = (ZAPIL_UI.doMake())
 fn ZAPILUI_onClear sender e = (ZAPIL_UI.doClear())
+fn ZAPILUI_onHelp sender e = (ZAPIL_UI.showHelp())
 fn ZAPILUI_onStatus sender e = (ZAPIL_UI.showErr())
 
 ZAPIL_UI = ZapilUI()
