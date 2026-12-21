@@ -1,5 +1,5 @@
 /*
-ZAPIL - усовка 45 в один клик                         v2.9
+ZAPIL - усовка 45 в один клик                         v2.11
 3ds Max 2022-2027
 
 Для моделей FloorGenerator (и любых плиток/панелей), сходящихся на внешнем углу.
@@ -82,7 +82,7 @@ try (destroyDialog ZAPIL_dlg) catch ()
 
 struct ZapilCore
 (
-	version = "2.10",
+	version = "2.11",
 	prefix = "ZAPIL",
 	lastErr = "",
 	notes = #(),
@@ -123,66 +123,126 @@ struct ZapilCore
 		p
 	),
 
+	-- определяет лицевую сторону плитки по плотности вершин/фасок (±1 или 0 если симметрично)
+	fn frontSideVerts verts n = (
+		if verts.count == 0 do return 0
+		local dMin = 1e30; local dMax = -1e30
+		for v in verts do (
+			local d = dot v n
+			if d < dMin do dMin = d
+			if d > dMax do dMax = d
+		)
+		local thick = dMax - dMin
+		if thick < (mm 0.1) do return 0
+		local band = thick * 0.35
+		local cMin = 0; local cMax = 0
+		for v in verts do (
+			local d = dot v n
+			if d > (dMax - band) do cMax += 1
+			if d < (dMin + band) do cMin += 1
+		)
+		if cMax > cMin * 1.15 then 1
+		else if cMin > cMax * 1.15 then -1
+		else 0
+	),
+
 	-- план запила для пары: #(#(индексы, сдвиги, направление) для A, то же для B) или undefined
 	fn pairPlan a b grab gap = (
 		local ia = thinInfo a
 		local ib = thinInfo b
-		local na = ia[1]
-		local nb = ib[1]
-		local ca = ia[3]
-		local cb = ib[3]
-		-- нормали наружу, от соседа
-		if (dot na (cb - ca)) > 0 do na = -na
-		if (dot nb (ca - cb)) > 0 do nb = -nb
-		local k = dot na nb
-		if (abs k) > 0.985 do return undefined          -- почти параллельны - это не угол
+		local na0 = ia[1]
+		local nb0 = ib[1]
+		if (abs (dot na0 nb0)) > 0.985 do return undefined          -- почти параллельны - это не угол
 		local va = worldVerts a
 		local vb = worldVerts b
-		-- лицевые плоскости плиток
-		local dA = -1e30
-		for v in va do (local d = dot v na; if d > dA do dA = d)
-		local dB = -1e30
-		for v in vb do (local d = dot v nb; if d > dB do dB = d)
-		-- линия внешнего угла = пересечение лицевых плоскостей
-		local den = 1.0 - k * k
-		local p = (na * (dA - dB * k) + nb * (dB - dA * k)) / den
-		local e = normalize (cross na nb)
-		-- плоскость скоса - биссектриса (на прямом угле 45 градусов)
-		local m = normalize (na - nb)
-		-- только внешний угол: каждая плитка должна лежать на своей стороне скоса
-		if (dot (ca - p) m) <= 0 or (dot (cb - p) m) >= 0 do (
-			append notes (a.name + " / " + b.name + ": не внешний угол, пропущено")
-			return undefined
-		)
-		local uA = normalize (nb - na * k)                -- вдоль A к углу
-		local uB = normalize (na - nb * k)                -- вдоль B к углу
-		local muA = dot m uA
-		local muB = dot m uB
+		local fa = frontSideVerts va na0
+		local fb = frontSideVerts vb nb0
 		local lim = grab + 2.0 * (amax ia[2] ib[2])       -- как далеко от линии угла искать
+		local pad = (amax ia[2] ib[2]) + (mm 2.0)         -- допуск вдоль ребра на толщину/фаску
+		local tol = amax grab (ia[2] + ib[2])             -- допуск на возможный перехлёст в углу
 		local h = gap * 0.5
-		local idxA = #(); local tA = #()
-		for i = 1 to va.count do (
-			local r = va[i] - p
-			local s = dot r m
-			if (abs s) < grab and (length (r - e * (dot r e))) < lim do (
-				append idxA i
-				append tA ((h - s) / muA)
+
+		for sA in #(1.0, -1.0) do (
+			if fa != 0 and (sA as integer) != fa do continue
+			for sB in #(1.0, -1.0) do (
+				if fb != 0 and (sB as integer) != fb do continue
+				local na = na0 * sA
+				local nb = nb0 * sB
+				local k = dot na nb
+				local dA = -1e30
+				for v in va do (local d = dot v na; if d > dA do dA = d)
+				local dB = -1e30
+				for v in vb do (local d = dot v nb; if d > dB do dB = d)
+				-- линия внешнего угла = пересечение лицевых плоскостей
+				local den = 1.0 - k * k
+				local p = (na * (dA - dB * k) + nb * (dB - dA * k)) / den
+				local e = normalize (cross na nb)
+				-- область перекрытия объектов вдоль линии стыка e (чтобы не цеплять швы далеко от проёма)
+				local eMinA = 1e30; local eMaxA = -1e30
+				for v in va do (local te = dot (v - p) e; if te < eMinA do eMinA = te; if te > eMaxA do eMaxA = te)
+				local eMinB = 1e30; local eMaxB = -1e30
+				for v in vb do (local te = dot (v - p) e; if te < eMinB do eMinB = te; if te > eMaxB do eMaxB = te)
+				local eStart = amax eMinA eMinB
+				local eEnd = amin eMaxA eMaxB
+				if eEnd <= eStart + (mm 0.5) do continue
+				local eLo = eStart - pad
+				local eHi = eEnd + pad
+				-- проверка внешнего угла: в зоне стыка объекты не должны выступать перед лицевой плоскостью соседа
+				local maxOutA = -1e30
+				for v in va do (
+					local r = v - p
+					local te = dot r e
+					if te >= eLo and te <= eHi do (
+						local outD = dot r nb
+						if outD > maxOutA do maxOutA = outD
+					)
+				)
+				if maxOutA > tol do continue
+				local maxOutB = -1e30
+				for v in vb do (
+					local r = v - p
+					local te = dot r e
+					if te >= eLo and te <= eHi do (
+						local outD = dot r na
+						if outD > maxOutB do maxOutB = outD
+					)
+				)
+				if maxOutB > tol do continue
+				-- плоскость скоса - биссектриса (на прямом угле 45 градусов)
+				local m = normalize (na - nb)
+				local uA = normalize (nb - na * k)        -- вдоль A к углу
+				local uB = normalize (na - nb * k)        -- вдоль B к углу
+				local muA = dot m uA
+				local muB = dot m uB
+				local idxA = #(); local tA = #()
+				for i = 1 to va.count do (
+					local r = va[i] - p
+					local te = dot r e
+					if te >= eLo and te <= eHi do (
+						local s = dot r m
+						if (abs s) < grab and (length (r - e * te)) < lim do (
+							append idxA i
+							append tA ((h - s) / muA)
+						)
+					)
+				)
+				local idxB = #(); local tB = #()
+				for i = 1 to vb.count do (
+					local r = vb[i] - p
+					local te = dot r e
+					if te >= eLo and te <= eHi do (
+						local s = dot r m
+						if (abs s) < grab and (length (r - e * te)) < lim do (
+							append idxB i
+							append tB (-(h + s) / muB)
+						)
+					)
+				)
+				if idxA.count > 0 and idxB.count > 0 do return #(#(idxA, tA, uA), #(idxB, tB, uB))
 			)
 		)
-		local idxB = #(); local tB = #()
-		for i = 1 to vb.count do (
-			local r = vb[i] - p
-			local s = dot r m
-			if (abs s) < grab and (length (r - e * (dot r e))) < lim do (
-				append idxB i
-				append tB (-(h + s) / muB)
-			)
-		)
-		if idxA.count == 0 or idxB.count == 0 do (
-			append notes (a.name + " / " + b.name + ": у стыка нет вершин в зоне Захвата")
-			return undefined
-		)
-		#(#(idxA, tA, uA), #(idxB, tB, uB))
+		append notes (a.name + " / " + b.name + ": не внешний угол или нет вершин в зоне Захвата")
+		undefined
 	),
 
 	-- модификатор ZAPIL_USOVKA: Morpher сверху стека (старый пустой Edit Poly из v2.0 заменяется)
