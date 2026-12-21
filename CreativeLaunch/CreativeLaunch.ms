@@ -87,11 +87,15 @@ struct CLItem (id, title, subtitle, category, main, icon, dir, order = 100)
 
 struct CLCore
 (
-	version = "1.22",
+	version = "1.23",
 	updateIniUrl = "https://raw.githubusercontent.com/ShockArtur/CreativeLaunch/main/version.ini",
 	remoteVersion = "",
 	remoteZipUrl = "",
 	btnUpdate = undefined,
+	updWc = undefined,
+	updTmpIni = "",
+	updTicks = 0,
+	updStarted = false,
 	root = "",
 	scriptsDir = "",
 	iniPath = "",
@@ -472,21 +476,54 @@ struct CLCore
 		0
 	),
 
-	fn checkForUpdates = (
+	fn stopUpdateCheck = (
+		try (if updWc != undefined do (if updWc.IsBusy do updWc.CancelAsync(); updWc.Dispose())) catch ()
+		updWc = undefined
+		updStarted = false
+		updTicks = 0
+		try (if CL_dlg != undefined and CL_dlg.isDisplayed do CL_dlg.tmUpd.active = false) catch ()
+	),
+
+	fn startUpdateCheckAsync = (
 		if (findString updateIniUrl "USER/REPO") != undefined do return false
+		this.stopUpdateCheck()
 		try (
 			local spm = dotNetClass "System.Net.ServicePointManager"
 			local spt = dotNetClass "System.Net.SecurityProtocolType"
 			spm.SecurityProtocol = spt.Tls12
-			local wc = dotNetObject "System.Net.WebClient"
-			wc.Encoding = (dotNetClass "System.Text.Encoding").UTF8
-			local tmpIni = (getDir #temp) + "\\CL_version_check.ini"
-			wc.DownloadFile updateIniUrl tmpIni
-			wc.Dispose()
-			if doesFileExist tmpIni do (
-				local rVer = getINISetting tmpIni "CreativeLaunch" "version"
-				local rZip = getINISetting tmpIni "CreativeLaunch" "zip_url"
-				try(deleteFile tmpIni)catch()
+			updWc = dotNetObject "System.Net.WebClient"
+			updWc.Encoding = (dotNetClass "System.Text.Encoding").UTF8
+			updTmpIni = (getDir #temp) + "\\CL_version_check.ini"
+			try(if doesFileExist updTmpIni do deleteFile updTmpIni)catch()
+			updTicks = 0
+			updStarted = true
+			updWc.DownloadFileAsync (dotNetObject "System.Uri" updateIniUrl) updTmpIni
+			return true
+		) catch (
+			this.stopUpdateCheck()
+		)
+		false
+	),
+
+	fn pollUpdateCheck = (
+		if not updStarted do (
+			this.startUpdateCheckAsync()
+			return()
+		)
+		updTicks += 1
+		if updWc == undefined do (
+			this.stopUpdateCheck()
+			return()
+		)
+		if updWc.IsBusy then (
+			if updTicks >= 16 do this.stopUpdateCheck()
+			return()
+		)
+		try (
+			if doesFileExist updTmpIni do (
+				local rVer = getINISetting updTmpIni "CreativeLaunch" "version"
+				local rZip = getINISetting updTmpIni "CreativeLaunch" "zip_url"
+				try(deleteFile updTmpIni)catch()
 				if rVer != "" and rZip != "" and (this.compareVersions rVer version) > 0 do (
 					remoteVersion = rVer
 					remoteZipUrl = rZip
@@ -494,11 +531,15 @@ struct CLCore
 						btnUpdate.Text = "Обновить v" + rVer
 						btnUpdate.Visible = true
 					)
-					return true
 				)
 			)
 		) catch ()
-		false
+		this.stopUpdateCheck()
+	),
+
+	fn checkForUpdates = (
+		this.startUpdateCheckAsync()
+		try (if CL_dlg != undefined and CL_dlg.isDisplayed do CL_dlg.tmUpd.active = true) catch ()
 	),
 
 	fn applyUpdate = (
@@ -618,7 +659,7 @@ struct CLCore
 		-- шрифты карточек создаём заранее, до первой карточки
 		for f in #(#(10.5, true), #(8.5, false), #(13, false), #(9, false), #(9, true)) do (try ((font f[1] bold:f[2]).GetHeight()) catch ())
 		refreshAll()
-		this.checkForUpdates()
+		-- фоновая проверка обновлений запускается таймером после отрисовки окна
 	),
 
 	-- кнопки внизу справа идут за шириной панели
@@ -768,18 +809,28 @@ fn CL_registerMacro launcherPath iniPath = (
 rollout CL_dlg "CreativeLaunch" width:300 height:720
 (
 	dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:300 height:720
+	timer tmUpd "" interval:350 active:false
 
 	on CL_dlg open do (
 		try (CL.buildUI rootCtl)
 		catch (messageBox ("CreativeLaunch не смог построить панель:\n" + (getCurrentException())) title:"CreativeLaunch")
 		try (CL.placeBottom()) catch ()
+		CL.updStarted = false
+		tmUpd.active = true
+	)
+	on tmUpd tick do (
+		try (CL.pollUpdateCheck()) catch (tmUpd.active = false)
 	)
 	on CL_dlg resized s do (
 		rootCtl.width = s.x
 		rootCtl.height = s.y
 		try (CL.relayout(); CL.placeBottom()) catch ()
 	)
-	on CL_dlg close do (CL.ui = undefined)
+	on CL_dlg close do (
+		tmUpd.active = false
+		try (CL.stopUpdateCheck()) catch ()
+		CL.ui = undefined
+	)
 )
 
 createDialog CL_dlg style:#(#style_titlebar, #style_border, #style_sysmenu, #style_minimizebox, #style_resizing)
