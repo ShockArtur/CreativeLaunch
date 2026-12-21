@@ -3352,7 +3352,7 @@ struct CoronaAutoTechController
     fn buildWin rootCtl = (
         this.tgLoadPrefs()
         uiRoot = mkPanel rootCtl cBg
-        uiPlace uiRoot 0 0 600 830
+        uiPlace uiRoot 0 0 600 710
         uiTabs = #(); uiTabBtns = #(); uiAllInputs = #()
 
         -- Шапка
@@ -3374,7 +3374,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.0" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.1" 8.5 cSub
         uiPlace lbSub 54 28 480 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3383,20 +3383,20 @@ struct CoronaAutoTechController
         local sep = mkPanel uiRoot cLine
         uiPlace sep 12 50 576 1
 
-        -- 3 Вкладки
-        local tNames = #("1. Комнаты и Очередь", "2. Генератор Tech", "3. Пресеты и Batch")
-        for i = 1 to 3 do (
-            local tb = mkLbl uiRoot tNames[i] 9.0 (if i == activeTab then cAccentText else cText) bold:true align:#center
+        -- 4 Вкладки
+        local tNames = #("1. Комнаты", "2. Генератор Tech", "3. Пресеты и Batch", "4. Telegram")
+        for i = 1 to 4 do (
+            local tb = mkLbl uiRoot tNames[i] 8.5 (if i == activeTab then cAccentText else cText) bold:true align:#center
             tb.BackColor = uiDC (if i == activeTab then cAccent else cCard)
             tb.Cursor = uiHand(); tb.Tag = (i as string)
-            uiPlace tb (12 + (i - 1) * 194) 56 188 26
+            uiPlace tb (12 + (i - 1) * 145) 56 141 26
             uiRound tb 8
             dotNet.addEventHandler tb "Click" CBH_onTab
             dotNet.setLifetimeControl tb #dotnet
             append uiTabBtns tb
 
             local tp = mkPanel uiRoot cBg
-            uiPlace tp 0 88 600 708
+            uiPlace tp 0 88 600 588
             tp.Visible = (i == activeTab)
             append uiTabs tp
         )
@@ -3433,7 +3433,7 @@ struct CoronaAutoTechController
         uiPlace bApplyR 372 248 192 28; uiRound bApplyR 8
 
         local cCams = mkPanel t1 cPanel
-        uiPlace cCams 12 298 576 404; uiRound cCams 10
+        uiPlace cCams 12 298 576 284; uiRound cCams 10
         local lCTitle = mkLbl cCams "Список назначенных камер (двойной клик — в вид)" 9.0 cSub
         uiPlace lCTitle 12 6 400 18
 
@@ -3441,33 +3441,33 @@ struct CoronaAutoTechController
         uiCamList.BackColor = uiDC cInput; uiCamList.ForeColor = uiDC cText
         uiCamList.BorderStyle = (dotNetClass "System.Windows.Forms.BorderStyle").None
         uiCamList.Font = uiFont 8.5
-        uiPlace uiCamList 12 28 552 292
+        uiPlace uiCamList 12 28 552 172
         cCams.Controls.Add uiCamList
         dotNet.addEventHandler uiCamList "SelectedIndexChanged" CBH_onCamSel
         dotNet.addEventHandler uiCamList "DoubleClick" CBH_onCamDbl
         dotNet.setLifetimeControl uiCamList #dotnet
 
-        local lEN = mkLbl cCams "Имя:" 8.5 cSub; uiPlace lEN 12 328 32 22
-        uiEditName = mkInp cCams "" "cam_name" 46 328 214 22
-        local lEW = mkLbl cCams "Ш:" 8.5 cSub; uiPlace lEW 266 328 20 22
-        uiEditW = mkInp cCams "1800" "cam_w" 288 328 56 22 align:#right
+        local lEN = mkLbl cCams "Имя:" 8.5 cSub; uiPlace lEN 12 208 32 22
+        uiEditName = mkInp cCams "" "cam_name" 46 208 214 22
+        local lEW = mkLbl cCams "Ш:" 8.5 cSub; uiPlace lEW 266 208 20 22
+        uiEditW = mkInp cCams "1800" "cam_w" 288 208 56 22 align:#right
         local bESw = mkBtn cCams "⇄" cCard cText "cam_swap" fsz:8.5
-        uiPlace bESw 348 328 24 22; uiRound bESw 5
-        local lEH = mkLbl cCams "В:" 8.5 cSub; uiPlace lEH 376 328 20 22
-        uiEditH = mkInp cCams "1350" "cam_h" 398 328 56 22 align:#right
-        local lEF = mkLbl cCams "Кадр:" 8.5 cSub; uiPlace lEF 462 328 38 22
-        uiEditFrame = mkInp cCams "0" "cam_frame" 502 328 62 22 align:#right
+        uiPlace bESw 348 208 24 22; uiRound bESw 5
+        local lEH = mkLbl cCams "В:" 8.5 cSub; uiPlace lEH 376 208 20 22
+        uiEditH = mkInp cCams "1350" "cam_h" 398 208 56 22 align:#right
+        local lEF = mkLbl cCams "Кадр:" 8.5 cSub; uiPlace lEF 462 208 38 22
+        uiEditFrame = mkInp cCams "0" "cam_frame" 502 208 62 22 align:#right
 
         local bCSave = mkBtn cCams "Сохранить" cAccent cAccentText "cam_save" bold:true fsz:8.5
-        uiPlace bCSave 12 360 100 30; uiRound bCSave 8
+        uiPlace bCSave 12 240 100 30; uiRound bCSave 8
         local bCJump = mkBtn cCams "В камеру (Вид)" cCard cText "cam_jump" fsz:8.5
-        uiPlace bCJump 118 360 112 30; uiRound bCJump 8
+        uiPlace bCJump 118 240 112 30; uiRound bCJump 8
         local bCRep = mkBtn cCams "Заменить на выдел." cCard cText "cam_replace" fsz:8.5
-        uiPlace bCRep 236 360 124 30; uiRound bCRep 8
+        uiPlace bCRep 236 240 124 30; uiRound bCRep 8
         local bCTog = mkBtn cCams "Вкл/Выкл" cCard cText "cam_toggle" fsz:8.5
-        uiPlace bCTog 366 360 94 30; uiRound bCTog 8
+        uiPlace bCTog 366 240 94 30; uiRound bCTog 8
         local bCDel = mkBtn cCams "Удалить" cCard cErr "cam_remove" fsz:8.5
-        uiPlace bCDel 466 360 98 30; uiRound bCDel 8
+        uiPlace bCDel 466 240 98 30; uiRound bCDel 8
 
         -- ==================== ВКЛАДКА 2: ГЕНЕРАТОР TECH ====================
         local t2 = uiTabs[2]
@@ -3631,35 +3631,36 @@ struct CoronaAutoTechController
         uiBtnFinal = mkBtn cBat "Чистовой" cCard cText "mode_final" bold:true fsz:9.0
         uiPlace uiBtnFinal 426 86 138 30; uiRound uiBtnFinal 8
 
-        -- Блок: Рендеры в Telegram
-        local cTg = mkPanel t3 cPanel
-        uiPlace cTg 12 552 576 150; uiRound cTg 10
-        local lTgT = mkLbl cTg "Рендеры в Telegram" 9.0 cSub bold:true
-        uiPlace lTgT 12 6 200 18
-        mkTog cTg "Отправлять в Telegram" "tg_enabled" 376 4 188 22 tgSendEnabled
+        -- ==================== ВКЛАДКА 4: РЕНДЕРЫ В TELEGRAM ====================
+        local t4 = uiTabs[4]
+        local cTg = mkPanel t4 cPanel
+        uiPlace cTg 12 4 576 198; uiRound cTg 10
+        local lTgT = mkLbl cTg "Рендеры в Telegram" 9.5 cText bold:true
+        uiPlace lTgT 12 10 220 20
+        mkTog cTg "Отправлять в Telegram" "tg_enabled" 376 8 188 24 tgSendEnabled
 
-        local lTgC = mkLbl cTg "Чат:" 8.5 cSub; uiPlace lTgC 12 32 34 22
-        uiTgChat = mkInp cTg tgTargetChat "tg_chat" 48 32 280 22
+        local lTgC = mkLbl cTg "Чат:" 8.5 cSub; uiPlace lTgC 12 44 34 22
+        uiTgChat = mkInp cTg tgTargetChat "tg_chat" 48 44 280 22
         local bTgFind = mkBtn cTg "Найти чат" cCard cText "tg_open_chat" fsz:8.5
-        uiPlace bTgFind 334 31 90 24; uiRound bTgFind 6
+        uiPlace bTgFind 334 43 90 24; uiRound bTgFind 6
         local bTgTest = mkBtn cTg "Тест" cCard cText "tg_test" fsz:8.5
-        uiPlace bTgTest 428 31 60 24; uiRound bTgTest 6
+        uiPlace bTgTest 428 43 60 24; uiRound bTgTest 6
         local bTgApp = mkBtn cTg "TG ↗" cCard cText "tg_launch_app" fsz:8.5
-        uiPlace bTgApp 492 31 72 24; uiRound bTgApp 6
+        uiPlace bTgApp 492 43 72 24; uiRound bTgApp 6
 
-        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 65 46 22
+        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 82 46 22
         local aIdx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
         uiBtnTgAction = mkBtn cTg (tgActionLabels[aIdx] + " ▾") cInput cText "tg_action_cycle" fsz:8.0
-        uiPlace uiBtnTgAction 60 64 196 24; uiRound uiBtnTgAction 6
-        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 64 296 24 tgSaveBeforeClose
+        uiPlace uiBtnTgAction 60 81 196 24; uiRound uiBtnTgAction 6
+        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 81 296 24 tgSaveBeforeClose
 
         local startLbl = if tgSendEnabled then "ЗАПУСТИТЬ BATCH → В TELEGRAM" else "ЗАПУСТИТЬ BATCH (БЕЗ TELEGRAM)"
-        uiBtnTgStart = mkBtn cTg startLbl cAccent cAccentText "tg_start_batch" bold:true fsz:9.0
-        uiPlace uiBtnTgStart 12 100 326 38; uiRound uiBtnTgStart 19
+        uiBtnTgStart = mkBtn cTg startLbl cAccent cAccentText "tg_start_batch" bold:true fsz:9.5
+        uiPlace uiBtnTgStart 12 126 326 42; uiRound uiBtnTgStart 21
         uiBtnTgResend = mkBtn cTg "Отправить готовые" cCard cText "tg_send_existing" fsz:8.5
-        uiPlace uiBtnTgResend 344 100 142 38; uiRound uiBtnTgResend 8
+        uiPlace uiBtnTgResend 344 126 142 42; uiRound uiBtnTgResend 8
         uiBtnTgCancel = mkBtn cTg "Стоп" cCard cErr "tg_cancel" bold:true fsz:8.5
-        uiPlace uiBtnTgCancel 492 100 72 38; uiRound uiBtnTgCancel 8
+        uiPlace uiBtnTgCancel 492 126 72 42; uiRound uiBtnTgCancel 8
         try (
             local ttTg = dotNetObject "System.Windows.Forms.ToolTip"
             ttTg.SetToolTip uiTgChat "Точное название чата или группы в Telegram Desktop (например: Избранное)"
@@ -3671,11 +3672,22 @@ struct CoronaAutoTechController
             dotNet.setLifetimeControl ttTg #dotnet
         )catch()
 
+        local cTgInfo = mkPanel t4 cPanel
+        uiPlace cTgInfo 12 212 576 116; uiRound cTgInfo 10
+        local lTgIT = mkLbl cTgInfo "Памятка по работе" 9.0 cSub bold:true
+        uiPlace lTgIT 12 10 220 18
+        local lTgI1 = mkLbl cTgInfo "• Telegram Desktop должен быть запущен и разблокирован на этом ПК." 8.5 cSub
+        uiPlace lTgI1 12 34 552 18
+        local lTgI2 = mkLbl cTgInfo "• Укажите точное название чата (как в списке диалогов) и проверьте кнопкой «Тест»." 8.5 cSub
+        uiPlace lTgI2 12 56 552 18
+        local lTgI3 = mkLbl cTgInfo "• Рендеры отправляются файлами без сжатия сразу после окончания Batch Render." 8.5 cSub
+        uiPlace lTgI3 12 78 552 18
+
         -- Нижняя строка состояния
         uiDot = mkPanel uiRoot cSub
-        uiPlace uiDot 14 808 8 8; uiRound uiDot 0
+        uiPlace uiDot 14 688 8 8; uiRound uiDot 0
         uiStatus = mkLbl uiRoot "Готов к работе." 8.5 cSub
-        uiPlace uiStatus 28 802 560 20
+        uiPlace uiStatus 28 682 560 20
         this.updateRenderModeUI()
         this.tgUpdateUI()
     ),
@@ -3877,9 +3889,9 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.0" width:600 height:830
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.1" width:600 height:710
         (
-            dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:830
+            dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             timer tmTgPoll "" interval:1500 active:false
             on rol_CoronaAutoTechMgr open do
             (
@@ -4076,8 +4088,8 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v3.0 (CreativeLaunch)\n\n" +
-                "1. Комнаты и Очередь:\n" +
+                "CAMERA BATCH v3.1 (CreativeLaunch)\n\n" +
+                "1. Комнаты:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
                 "   • «✕» — удалить комнату (с запросом удаления её камер).\n\n" +
@@ -4085,8 +4097,9 @@ fn CBH_onCmd s e = (
                 "   • Выберите замкнутый сплайн (Rectangle / Line), задайте камеры по стенам и нажмите «Создать».\n\n" +
                 "3. Пресеты и Batch:\n" +
                 "   • «Черновой ↔ Чистовой» — переключение полного Render Setup (.rps) и разрешения. «По умолч.» сохраняет для всех проектов, «В проект» — только в текущую сцену.\n" +
-                "   • Пресеты Tone Mapping (.conf), масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render.\n" +
-                "   • «Рендеры в Telegram» — запуск очереди Batch Render с автоматической отправкой готовых файлов в выбранный чат Telegram Desktop (без сжатия) и авто-закрытием/выключением ПК."
+                "   • Пресеты Tone Mapping (.conf), масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render.\n\n" +
+                "4. Telegram:\n" +
+                "   • «Рендеры в Telegram» — запуск Batch Render с автоматической отправкой готовых файлов в выбранный чат Telegram Desktop (без сжатия) и авто-закрытием/выключением ПК."
             ) title:"Справка — CAMERA BATCH"
         )
         "add_row": (g.addRoomRow(); g.rebuildRoomRows(); g.refreshTechGeneratorUI(); g.setStatus "Добавлена новая комната" kind:#ok)
