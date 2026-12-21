@@ -90,7 +90,32 @@ struct CoronaAutoTechController
     uiBtnDraft = undefined,
     uiBtnFinal = undefined,
     activeRenderMode = "",
+    uiTgChat = undefined,
+    uiBtnTgAction = undefined,
+    uiBtnTgStart = undefined,
+    uiBtnTgResend = undefined,
+    uiBtnTgCancel = undefined,
     uiBusy = false,
+
+    -- Рендеры в Telegram (интеграция Batch-Render Manager)
+    tgSendEnabled = true,
+    tgTargetChat = "",
+    tgSelectedAction = 1, -- 1: Ничего не делать, 2: Закрыть 3ds Max, 3: Выключить ПК (15 мин)
+    tgActionLabels = #("Ничего не делать", "Закрыть 3ds Max", "Выключить ПК (15 мин)"),
+    tgSaveBeforeClose = true,
+    tgPhase = #idle,
+    tgExpectedFiles = #(),
+    tgOriginalExpectedFiles = #(),
+    tgBaselineSizes = #(),
+    tgBaselineTicks = #(),
+    tgPreviousSizes = #(),
+    tgPreviousTicks = #(),
+    tgStableCounts = #(),
+    tgBatchStartDate = undefined,
+    tgBatchDurationSeconds = 0,
+    tgMonitorStartedAt = undefined,
+    tgMonitorTimeoutSeconds = 1200,
+    tgLastMonitorDetails = "",
 
     -- Пресеты постобработки Corona (.conf)
     presetConfPath = "e:\\YandexDisk\\Загрузки\\Max\\Смежные проекты и база\\1Postprocess.conf",
@@ -2661,9 +2686,673 @@ struct CoronaAutoTechController
         )
     ),
 
+    -- ==================== РЕНДЕРЫ В TELEGRAM (DESKTOP AUTOMATION) ====================
+    fn tgGetDataRoot = (
+        local lad = (dotNetClass "System.Environment").GetEnvironmentVariable "LOCALAPPDATA"
+        if lad == undefined or lad == "" do lad = getDir #userScripts
+        local root = lad + "\\PostRenderManager"
+        if not (doesDirectoryExist root) do try(makeDir root all:true)catch()
+        root
+    ),
+
+    fn tgGetHelperDir = (
+        local base = getFilenamePath (if scriptSourcePath != "" then scriptSourcePath else getSourceFileName())
+        base + "tg\\"
+    ),
+
+    fn tgQuoteArg s = ("\"" + (s as string) + "\""),
+
+    fn tgWriteText path val = (
+        try (
+            local enc = dotNetObject "System.Text.UTF8Encoding" false
+            (dotNetClass "System.IO.File").WriteAllText path (val as string) enc
+        )catch()
+    ),
+
+    fn tgReadText path = (
+        if doesFileExist path then (
+            try (
+                local enc = dotNetObject "System.Text.UTF8Encoding" false
+                ((dotNetClass "System.IO.File").ReadAllText path enc) as string
+            )catch("")
+        ) else ""
+    ),
+
+    fn tgDeleteFile path = (
+        try(if doesFileExist path do (dotNetClass "System.IO.File").Delete path)catch()
+    ),
+
+    fn tgLog message = (
+        try (
+            local logP = (this.tgGetDataRoot()) + "\\PostRenderManager.log"
+            local line = "[" + ((dotNetClass "System.DateTime").Now.ToString "yyyy-MM-dd HH:mm:ss") + "] " + (message as string) + "\r\n"
+            local enc = dotNetObject "System.Text.UTF8Encoding" false
+            (dotNetClass "System.IO.File").AppendAllText logP line enc
+        )catch()
+    ),
+
+    fn tgLoadPrefs = (
+        local root = this.tgGetDataRoot()
+        tgTargetChat = trimRight (trimLeft (this.tgReadText (root + "\\desktop_target_chat.txt")))
+        local iniP = root + "\\cl_tg_prefs.ini"
+        if doesFileExist iniP do (
+            local vSend = getINISetting iniP "Telegram" "sendEnabled"
+            if vSend != "" do tgSendEnabled = (vSend == "1" or vSend == "true")
+            local vAct = (getINISetting iniP "Telegram" "selectedAction") as integer
+            if vAct != undefined and vAct >= 1 and vAct <= 3 do tgSelectedAction = vAct
+            local vSave = getINISetting iniP "Telegram" "saveBeforeClose"
+            if vSave != "" do tgSaveBeforeClose = (vSave == "1" or vSave == "true")
+        )
+    ),
+
+    fn tgSavePrefs = (
+        local root = this.tgGetDataRoot()
+        local cleanChat = trimRight (trimLeft tgTargetChat)
+        if cleanChat != "" and (findString cleanChat "\"") == undefined do (
+            this.tgWriteText (root + "\\desktop_target_chat.txt") cleanChat
+        )
+        local iniP = root + "\\cl_tg_prefs.ini"
+        try (
+            setINISetting iniP "Telegram" "sendEnabled" (if tgSendEnabled then "1" else "0")
+            setINISetting iniP "Telegram" "selectedAction" (tgSelectedAction as string)
+            setINISetting iniP "Telegram" "saveBeforeClose" (if tgSaveBeforeClose then "1" else "0")
+        )catch()
+    ),
+
+    fn tgSetTimerActive state = (
+        try (
+            if rol_CoronaAutoTechMgr != undefined and rol_CoronaAutoTechMgr.isDisplayed do
+                rol_CoronaAutoTechMgr.tmTgPoll.active = state
+        )catch()
+    ),
+
+    fn tgUpdateUI = (
+        if uiBtnTgStart != undefined do (
+            uiBtnTgStart.Text = if tgSendEnabled then "ЗАПУСТИТЬ BATCH → В TELEGRAM" else "ЗАПУСТИТЬ BATCH (БЕЗ TELEGRAM)"
+        )
+        if uiBtnTgAction != undefined do (
+            local idx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
+            uiBtnTgAction.Text = tgActionLabels[idx] + " ▾"
+        )
+    ),
+
+    fn tgValidateChat showMsg:true = (
+        if uiTgChat != undefined do tgTargetChat = trimRight (trimLeft uiTgChat.Text)
+        if tgTargetChat == "" then (
+            if showMsg do messageBox "Укажите точное название чата, как оно отображается в Telegram Desktop!" title:"Рендеры в Telegram"
+            return false
+        )
+        if (findString tgTargetChat "\"") != undefined then (
+            if showMsg do messageBox "Уберите двойные кавычки из названия чата." title:"Рендеры в Telegram"
+            return false
+        )
+        this.tgSavePrefs()
+        true
+    ),
+
+    fn tgLaunchHelper mode extraArgs:"" = (
+        local autoPath = (this.tgGetHelperDir()) + "TelegramDesktopAutomation.ps1"
+        if not (doesFileExist autoPath) do (
+            messageBox ("Не найден скрипт TelegramDesktopAutomation.ps1:\n" + autoPath) title:"Рендеры в Telegram"
+            return false
+        )
+        if not (this.tgValidateChat showMsg:true) do return false
+        local statusP = (this.tgGetDataRoot()) + "\\status.txt"
+        local args = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File " + (this.tgQuoteArg autoPath) +
+                     " -Mode " + mode +
+                     " -TargetChatName " + (this.tgQuoteArg tgTargetChat) +
+                     " -StatusPath " + (this.tgQuoteArg statusP) + " " + extraArgs
+        shellLaunch "powershell.exe" args
+        true
+    ),
+
+    fn tgOpenApp = (
+        try(shellLaunch "explorer.exe" "tg://"; true)catch(false)
+    ),
+
+    fn tgGetOutputPaths = (
+        local paths = #()
+        local supported = #(".jpg", ".jpeg", ".png", ".tif", ".tiff", ".exr", ".cxr")
+        local cnt = 0
+        try(cnt = batchRenderMgr.numViews)catch(cnt = 0)
+        for i = 1 to cnt do (
+            local v = undefined
+            try(v = batchRenderMgr.GetView i)catch()
+            if v != undefined do (
+                local en = false
+                local outP = ""
+                try(en = v.enabled)catch()
+                try(outP = v.outputFilename as string)catch(outP = "")
+                outP = trimRight (trimLeft outP)
+                if en and outP != "" do (
+                    local ext = toLower (getFilenameType outP)
+                    if (findItem supported ext) > 0 do (
+                        try (
+                            if not ((dotNetClass "System.IO.Path").IsPathRooted outP) then (
+                                if maxFilePath != "" then outP = maxFilePath + "\\" + outP
+                                else outP = (dotNetClass "System.IO.Path").GetFullPath outP
+                            ) else outP = (dotNetClass "System.IO.Path").GetFullPath outP
+                        )catch()
+                        if (findItem paths outP) == 0 do append paths outP
+                    )
+                )
+            )
+        )
+        paths
+    ),
+
+    fn tgNormalizeStem stem = (
+        local s = toLower (stem as string)
+        for ch in #("_", "-", " ", ".", "(", ")", "[", "]") do s = substituteString s ch ""
+        s
+    ),
+
+    fn tgGetSearchDirectories expectedPaths = (
+        local dirs = #()
+        for p in expectedPaths do (
+            local d = ""
+            try(d = (dotNetClass "System.IO.Path").GetDirectoryName p as string)catch()
+            if d != "" and (dotNetClass "System.IO.Directory").Exists d and (findItem dirs d) == 0 do append dirs d
+        )
+        if maxFilePath != "" and (dotNetClass "System.IO.Directory").Exists maxFilePath and (findItem dirs maxFilePath) == 0 do append dirs maxFilePath
+        local rOut = ""
+        try(rOut = rendOutputFilename as string)catch()
+        if rOut != "" do (
+            local rd = ""
+            try(rd = (dotNetClass "System.IO.Path").GetDirectoryName rOut as string)catch()
+            if rd != "" and (dotNetClass "System.IO.Directory").Exists rd and (findItem dirs rd) == 0 do append dirs rd
+        )
+        dirs
+    ),
+
+    fn tgIsRecentFile path newerThan:undefined = (
+        if newerThan == undefined then true
+        else (
+            local recent = false
+            try (
+                local fi = dotNetObject "System.IO.FileInfo" path
+                fi.Refresh()
+                local startUtc = newerThan.ToUniversalTime()
+                local writeUtc = fi.LastWriteTimeUtc
+                local diff = writeUtc.Subtract startUtc
+                recent = (diff.TotalSeconds >= -5.0)
+            )catch()
+            recent
+        )
+    ),
+
+    fn tgFrameSuffixIsValid suffix = (
+        local valid = (suffix != undefined and suffix.count >= 4)
+        if valid do (
+            for i = 1 to suffix.count do (
+                if (findString "0123456789" (substring suffix i 1)) == undefined do valid = false
+            )
+        )
+        valid
+    ),
+
+    fn tgOutputStemMatches expectedNorm candidateNorm = (
+        if expectedNorm == candidateNorm then true
+        else if expectedNorm == "" or candidateNorm.count <= expectedNorm.count then false
+        else (
+            local pref = substring candidateNorm 1 expectedNorm.count
+            local suf = substring candidateNorm (expectedNorm.count + 1) (candidateNorm.count - expectedNorm.count)
+            (pref == expectedNorm) and (this.tgFrameSuffixIsValid suf)
+        )
+    ),
+
+    fn tgResolveOneOutput expectedPath searchDirs newerThan:undefined = (
+        local resolved = ""
+        local fileClass = dotNetClass "System.IO.File"
+        local expectedStem = ""
+        local expectedExt = toLower (getFilenameType expectedPath)
+        try(expectedStem = (dotNetClass "System.IO.Path").GetFileNameWithoutExtension expectedPath as string)catch()
+        local expectedNorm = this.tgNormalizeStem expectedStem
+
+        try (
+            if fileClass.Exists expectedPath do (
+                local fi = dotNetObject "System.IO.FileInfo" expectedPath
+                fi.Refresh()
+                if fi.Length > 0 and (this.tgIsRecentFile expectedPath newerThan:newerThan) do resolved = expectedPath
+            )
+        )catch()
+
+        if resolved == "" do (
+            local supported = #(".jpg", ".jpeg", ".png", ".tif", ".tiff", ".exr", ".cxr")
+            local bestScore = -999
+            for d in searchDirs do (
+                local files = #()
+                try(files = (dotNetClass "System.IO.Directory").GetFiles d)catch(files = #())
+                for f in files do (
+                    local cand = f as string
+                    local ext = toLower (getFilenameType cand)
+                    if (findItem supported ext) > 0 do (
+                        local candStem = ""
+                        try(candStem = (dotNetClass "System.IO.Path").GetFileNameWithoutExtension cand as string)catch()
+                        local candNorm = this.tgNormalizeStem candStem
+                        if (this.tgOutputStemMatches expectedNorm candNorm) and (this.tgIsRecentFile cand newerThan:newerThan) do (
+                            try (
+                                local fi = dotNetObject "System.IO.FileInfo" cand
+                                fi.Refresh()
+                                if fi.Length > 0 do (
+                                    local sc = 0
+                                    if candNorm == expectedNorm then sc = 100
+                                    else (
+                                        local suf = substring candNorm (expectedNorm.count + 1) (candNorm.count - expectedNorm.count)
+                                        sc = if suf == "0000" then 80 else 60
+                                    )
+                                    if ext == expectedExt do sc += 20
+                                    if sc > bestScore do (bestScore = sc; resolved = cand)
+                                )
+                            )catch()
+                        )
+                    )
+                )
+            )
+        )
+        resolved
+    ),
+
+    fn tgResolveExpectedFiles expectedPaths newerThan:undefined = (
+        local dirs = this.tgGetSearchDirectories expectedPaths
+        local resolved = #()
+        local missing = #()
+        for p in expectedPaths do (
+            local actual = this.tgResolveOneOutput p dirs newerThan:newerThan
+            append resolved actual
+            if actual == "" do append missing p
+        )
+        #(resolved, missing, dirs)
+    ),
+
+    fn tgFormatDiscoveryReport missing dirs = (
+        local rep = "Не удалось автоматически найти все выходные рендеры.\n\n"
+        if missing.count > 0 do (
+            rep += "Не найдены или не обновлены:\n"
+            for p in missing do rep += "• " + p + "\n"
+        )
+        rep += "\nПроверенные папки:\n"
+        if dirs.count == 0 then rep += "• Папки не определены.\n"
+        else for d in dirs do rep += "• " + d + "\n"
+        rep += "\nПроверьте пути Output Filename в Batch Render."
+        rep
+    ),
+
+    fn tgCaptureBaselines = (
+        tgBaselineSizes = #(); tgBaselineTicks = #()
+        tgPreviousSizes = #(); tgPreviousTicks = #(); tgStableCounts = #()
+        local fc = dotNetClass "System.IO.File"
+        for p in tgExpectedFiles do (
+            local oldSz = -1; local oldTk = -1
+            if fc.Exists p do (
+                try (
+                    local fi = dotNetObject "System.IO.FileInfo" p
+                    fi.Refresh()
+                    oldSz = fi.Length
+                    oldTk = fi.LastWriteTimeUtc.Ticks
+                )catch()
+            )
+            append tgBaselineSizes oldSz; append tgBaselineTicks oldTk
+            append tgPreviousSizes -2; append tgPreviousTicks -2; append tgStableCounts 0
+        )
+    ),
+
+    fn tgSaveExpectedList = (
+        local data = ""
+        for p in tgExpectedFiles do data += p + "\r\n"
+        this.tgWriteText ((this.tgGetDataRoot()) + "\\expected_files.txt") data
+    ),
+
+    fn tgLoadExpectedList = (
+        local res = #()
+        local pth = (this.tgGetDataRoot()) + "\\expected_files.txt"
+        if doesFileExist pth do (
+            local lines = filterString (this.tgReadText pth) "\n"
+            for ln in lines do (
+                local p = trimRight (trimLeft ln)
+                if p != "" and (findItem res p) == 0 do append res p
+            )
+        )
+        if res.count == 0 and tgExpectedFiles.count > 0 do (
+            for p in tgExpectedFiles do if (findItem res p) == 0 do append res p
+        )
+        res
+    ),
+
+    fn tgGetFileProblems paths = (
+        local missing = #(); local emptyF = #()
+        local fc = dotNetClass "System.IO.File"
+        for p in paths do (
+            local ex = false
+            try(ex = fc.Exists p)catch()
+            if not ex then append missing p
+            else (
+                local sz = 0
+                try(local fi = dotNetObject "System.IO.FileInfo" p; fi.Refresh(); sz = fi.Length)catch()
+                if sz <= 0 do append emptyF p
+            )
+        )
+        #(missing, emptyF)
+    ),
+
+    fn tgStartSending = (
+        local probs = this.tgGetFileProblems tgExpectedFiles
+        if tgExpectedFiles.count == 0 or probs[1].count > 0 or probs[2].count > 0 do (
+            tgPhase = #error
+            local msg = "Отправка остановлена: обнаружены отсутствующие или пустые файлы рендеров."
+            this.tgLog msg
+            this.setStatus msg kind:#err
+            messageBox msg title:"Рендеры в Telegram"
+            return false
+        )
+        local root = this.tgGetDataRoot()
+        local manP = root + "\\render_manifest.txt"
+        local statP = root + "\\status.txt"
+        local manifest = ""
+        for p in tgExpectedFiles do manifest += p + "\r\n"
+        this.tgWriteText manP manifest
+        this.tgDeleteFile statP
+        this.tgLog ("Starting Telegram upload for " + (tgExpectedFiles.count as string) + " file(s).")
+
+        local sceneLbl = if maxFileName != "" then maxFileName else "Untitled.max"
+        local args = "-ManifestPath " + (this.tgQuoteArg manP) +
+                     " -SceneName " + (this.tgQuoteArg sceneLbl) +
+                     " -DurationSeconds " + (tgBatchDurationSeconds as string)
+        if this.tgLaunchHelper "Send" extraArgs:args then (
+            tgPhase = #sending
+            this.setStatus "Рендеры готовы. Отправляю файлы через Telegram Desktop..." kind:#ok
+            true
+        ) else (
+            tgPhase = #error
+            this.setStatus "Не удалось запустить отправку в Telegram Desktop." kind:#err
+            false
+        )
+    ),
+
+    fn tgRunPostAction = (
+        if tgSelectedAction == 1 do (
+            tgPhase = #complete
+            local msg = if tgSendEnabled then "Рендеры отправлены в Telegram! 3ds Max оставлен открытым." else "Batch Render завершён (без отправки в Telegram)."
+            this.tgLog msg
+            this.setStatus msg kind:#ok
+            return true
+        )
+
+        if tgSaveBeforeClose then (
+            local targetFile = if maxFileName != "" then (maxFilePath + "\\" + maxFileName) else (getMAXSaveFileName())
+            if targetFile == undefined or targetFile == "" do (
+                tgPhase = #complete
+                local msg = "Закрытие отменено: путь сохранения сцены не выбран."
+                this.tgLog msg; this.setStatus msg kind:#err
+                messageBox msg title:"Рендеры в Telegram"
+                return false
+            )
+            local saved = false
+            try(saved = saveMaxFile targetFile quiet:true)catch(saved = false)
+            if not saved do (
+                tgPhase = #complete
+                local msg = "Ошибка сохранения сцены. 3ds Max оставлен открытым."
+                this.tgLog msg; this.setStatus msg kind:#err
+                messageBox msg title:"Рендеры в Telegram"
+                return false
+            )
+            this.tgLog ("Scene saved: " + targetFile)
+        ) else (
+            if getSaveRequired() do (
+                tgPhase = #complete
+                local msg = "В сцене есть несохранённые изменения. Закрытие/выключение отменено."
+                this.tgLog msg; this.setStatus msg kind:#err
+                messageBox msg title:"Рендеры в Telegram"
+                return false
+            )
+        )
+
+        if tgSelectedAction == 2 then (
+            this.tgLog "Closing 3ds Max after Batch Render."
+            this.setStatus "Закрываю 3ds Max..." kind:#ok
+            tgPhase = #closing
+            quitMax #noPrompt
+            true
+        ) else if tgSelectedAction == 3 then (
+            this.tgLog "Scheduling Windows shutdown in 900 seconds."
+            this.setStatus "ПК выключится через 15 минут (отмена: Стоп или shutdown /a)." kind:#ok
+            tgPhase = #shutdown
+            local res = DOSCommand "shutdown.exe /s /t 900 /c \"CreativeLaunch CAMERA BATCH: выключение ПК через 15 минут после рендера\""
+            if res == 0 then quitMax #noPrompt
+            else (
+                tgPhase = #complete
+                local msg = "Не удалось запланировать выключение Windows. 3ds Max оставлен открытым."
+                this.tgLog msg; this.setStatus msg kind:#err
+                messageBox msg title:"Рендеры в Telegram"
+            )
+            true
+        ) else true
+    ),
+
+    fn tgOpenChatOnly = (
+        if tgPhase == #rendering or tgPhase == #stabilizing or tgPhase == #sending do (
+            messageBox "Дождитесь завершения текущей операции или нажмите «Стоп»." title:"Рендеры в Telegram"
+            return()
+        )
+        if not (this.tgValidateChat showMsg:true) do return()
+        this.tgDeleteFile ((this.tgGetDataRoot()) + "\\status.txt")
+        if this.tgLaunchHelper "OpenChat" do (
+            tgPhase = #opening
+            this.setStatus ("Ищу чат «" + tgTargetChat + "» в Telegram Desktop...") kind:#idle
+            this.tgSetTimerActive true
+        )
+    ),
+
+    fn tgSendTest = (
+        if tgPhase == #rendering or tgPhase == #stabilizing or tgPhase == #sending do (
+            messageBox "Дождитесь завершения текущей операции или нажмите «Стоп»." title:"Рендеры в Telegram"
+            return()
+        )
+        if not (this.tgValidateChat showMsg:true) do return()
+        if queryBox ("Открыть чат «" + tgTargetChat + "» в Telegram Desktop и отправить тестовое сообщение?") title:"Тест Telegram Desktop" do (
+            this.tgDeleteFile ((this.tgGetDataRoot()) + "\\status.txt")
+            if this.tgLaunchHelper "Test" do (
+                tgPhase = #testing
+                this.setStatus ("Отправляю тестовое сообщение в «" + tgTargetChat + "»...") kind:#idle
+                this.tgSetTimerActive true
+            )
+        )
+    ),
+
+    fn tgStartBatchWorkflow = (
+        if tgPhase == #rendering or tgPhase == #stabilizing or tgPhase == #sending or tgPhase == #testing or tgPhase == #opening do (
+            messageBox "Операция уже выполняется! Дождитесь завершения или нажмите «Стоп»." title:"Рендеры в Telegram"
+            return()
+        )
+        if tgSendEnabled and not (this.tgValidateChat showMsg:true) do return()
+        this.tgSavePrefs()
+        this.tgDeleteFile ((this.tgGetDataRoot()) + "\\status.txt")
+        tgExpectedFiles = this.tgGetOutputPaths()
+        tgOriginalExpectedFiles = for p in tgExpectedFiles collect p
+        if tgExpectedFiles.count == 0 do (
+            messageBox "В Batch Render нет включённых видов с указанным Output Filename (.jpg, .png, .tif, .exr, .cxr)!\nУкажите папку сохранения выше и нажмите «Применить ко всем»." title:"Рендеры в Telegram"
+            return()
+        )
+
+        local confirmTxt = "Запустить очередь Batch Render?\n\nАктивных видов для рендера: " + (tgExpectedFiles.count as string)
+        if tgSendEnabled then
+            confirmTxt += "\nЧат Telegram: " + tgTargetChat + "\nПосле завершения файлы будут отправлены в Telegram Desktop."
+        else
+            confirmTxt += "\nОтправка в Telegram отключена."
+        confirmTxt += "\nДействие после: " + tgActionLabels[tgSelectedAction] + "\n\nПродолжить?"
+
+        if queryBox confirmTxt title:"Рендеры в Telegram" do (
+            this.tgCaptureBaselines()
+            this.tgSaveExpectedList()
+            tgLastMonitorDetails = ""
+            tgBatchStartDate = (dotNetClass "System.DateTime").Now
+            tgPhase = #rendering
+            this.tgLog ("Starting Batch Render (" + (tgExpectedFiles.count as string) + " views). Telegram: " + (tgSendEnabled as string))
+            this.setStatus "Запущен Batch Render..." kind:#idle
+            this.tgSetTimerActive false
+
+            try (
+                batchRenderMgr.Render()
+                local endedAt = (dotNetClass "System.DateTime").Now
+                local dur = endedAt.Subtract tgBatchStartDate
+                tgBatchDurationSeconds = dur.TotalSeconds as integer
+                tgMonitorStartedAt = endedAt
+                tgPhase = #stabilizing
+                this.setStatus "Batch Render завершён. Проверяю запись файлов на диск..." kind:#idle
+                this.tgSetTimerActive true
+            ) catch (
+                tgPhase = #error
+                local err = "Ошибка запуска Batch Render: " + (getCurrentException() as string)
+                this.tgLog err; this.setStatus err kind:#err
+                messageBox err title:"Рендеры в Telegram"
+            )
+        )
+    ),
+
+    fn tgSendExistingWorkflow = (
+        if tgPhase == #rendering or tgPhase == #stabilizing or tgPhase == #sending do (
+            messageBox "Сейчас уже выполняется операция. Дождитесь завершения или нажмите «Стоп»." title:"Рендеры в Telegram"
+            return()
+        )
+        if not (this.tgValidateChat showMsg:true) do return()
+        local savedOutputs = this.tgLoadExpectedList()
+        if savedOutputs.count == 0 do (
+            savedOutputs = this.tgGetOutputPaths()
+        )
+        if savedOutputs.count == 0 do (
+            messageBox "Нет списка файлов для отправки. Убедитесь, что в Batch Render прописаны пути вывода." title:"Рендеры в Telegram"
+            return()
+        )
+        local disc = this.tgResolveExpectedFiles savedOutputs
+        local resolved = disc[1]; local missing = disc[2]; local dirs = disc[3]
+        if missing.count > 0 then (
+            local rep = this.tgFormatDiscoveryReport missing dirs
+            this.setStatus "Не все файлы рендеров найдены на диске." kind:#err
+            this.tgLog rep
+            messageBox rep title:"Рендеры в Telegram — автопоиск"
+        ) else (
+            tgExpectedFiles = resolved
+            this.tgSaveExpectedList()
+            tgBatchDurationSeconds = 0
+            if this.tgStartSending() do this.tgSetTimerActive true
+        )
+    ),
+
+    fn tgCancelWorkflow = (
+        try(DOSCommand "shutdown.exe /a")catch()
+        if tgPhase == #sending or tgPhase == #testing or tgPhase == #opening then (
+            tgSelectedAction = 1
+            this.tgUpdateUI()
+            this.setStatus "Автозакрытие/выключение отменено (текущая операция в Telegram завершится)." kind:#idle
+        ) else (
+            this.tgSetTimerActive false
+            tgPhase = #cancelled
+            this.setStatus "Мониторинг и пост-действия остановлены." kind:#idle
+        )
+    ),
+
+    fn tgOnPollTick = (
+        local statP = (this.tgGetDataRoot()) + "\\status.txt"
+        if tgPhase == #opening or tgPhase == #testing or tgPhase == #sending then (
+            local st = trimRight (trimLeft (this.tgReadText statP))
+            if st != "" do (
+                if (matchPattern st pattern:"SUCCESS*") then (
+                    this.tgSetTimerActive false
+                    if tgPhase == #opening then (
+                        tgPhase = #idle
+                        this.setStatus st kind:#ok
+                        messageBox (st + "\n\nПроверьте открывшийся чат в Telegram Desktop.") title:"Рендеры в Telegram"
+                    ) else if tgPhase == #testing then (
+                        tgPhase = #idle
+                        this.setStatus st kind:#ok
+                        messageBox (st + "\n\nПроверьте, что тестовое сообщение пришло в нужный чат.") title:"Рендеры в Telegram"
+                    ) else if tgPhase == #sending then (
+                        this.setStatus st kind:#ok
+                        this.tgRunPostAction()
+                    )
+                ) else if (matchPattern st pattern:"ERROR*") then (
+                    this.tgSetTimerActive false
+                    tgPhase = #error
+                    this.setStatus st kind:#err
+                    messageBox st title:"Рендеры в Telegram — ошибка"
+                ) else if (matchPattern st pattern:"PROGRESS*") then (
+                    this.setStatus st kind:#idle
+                )
+            )
+        ) else if tgPhase == #stabilizing then (
+            local allStable = true
+            local readyCount = 0
+            local waitingDetails = ""
+            local now = (dotNetClass "System.DateTime").Now
+            local elapsed = (now.Subtract tgMonitorStartedAt).TotalSeconds
+
+            local srcPaths = if tgOriginalExpectedFiles.count > 0 then tgOriginalExpectedFiles else tgExpectedFiles
+            local disc = this.tgResolveExpectedFiles srcPaths newerThan:tgBatchStartDate
+            local resolvedPaths = disc[1]; local missingPaths = disc[2]; local searchDirs = disc[3]
+
+            for i = 1 to srcPaths.count do (
+                local p = resolvedPaths[i]
+                local thisStable = false
+                local reason = ""
+                if p == "" then reason = "ожидание файла"
+                else (
+                    try (
+                        local fi = dotNetObject "System.IO.FileInfo" p
+                        fi.Refresh()
+                        local curSz = fi.Length
+                        local curTk = fi.LastWriteTimeUtc.Ticks
+                        if curSz <= 0 then reason = "пустой файл"
+                        else (
+                            if curSz == tgPreviousSizes[i] and curTk == tgPreviousTicks[i] then tgStableCounts[i] += 1
+                            else tgStableCounts[i] = 0
+                            tgPreviousSizes[i] = curSz
+                            tgPreviousTicks[i] = curTk
+                            thisStable = (tgStableCounts[i] >= 3)
+                            if not thisStable do reason = "запись " + (tgStableCounts[i] as string) + "/3"
+                        )
+                    ) catch (reason = "чтение...")
+                )
+                if thisStable then readyCount += 1
+                else (
+                    allStable = false
+                    local disp = if p != "" then p else srcPaths[i]
+                    local det = (getFilenameFile disp) + " (" + reason + ")"
+                    if waitingDetails == "" then waitingDetails = det else waitingDetails += "; " + det
+                )
+            )
+
+            if missingPaths.count > 0 do allStable = false
+            if allStable then (
+                tgBatchDurationSeconds = ((now.Subtract tgBatchStartDate).TotalSeconds) as integer
+                tgExpectedFiles = resolvedPaths
+                this.tgSaveExpectedList()
+                this.tgSetTimerActive false
+                if tgSendEnabled then (
+                    this.setStatus ("Файлы готовы (" + (resolvedPaths.count as string) + " шт.). Запускаю Telegram Desktop...") kind:#ok
+                    if this.tgStartSending() do this.tgSetTimerActive true
+                ) else (
+                    tgPhase = #complete
+                    this.tgRunPostAction()
+                )
+            ) else (
+                local detTxt = "Проверка файлов: " + ((srcPaths.count - missingPaths.count) as string) + "/" + (srcPaths.count as string) + " (" + (readyCount as string) + " гот.) " + waitingDetails
+                if detTxt != tgLastMonitorDetails do (tgLastMonitorDetails = detTxt; this.tgLog detTxt)
+                this.setStatus detTxt kind:#idle
+                if elapsed > tgMonitorTimeoutSeconds do (
+                    this.tgSetTimerActive false
+                    tgPhase = #error
+                    local errTxt = "Тайм-аут ожидания файлов (" + (tgMonitorTimeoutSeconds as string) + " сек.)."
+                    this.setStatus errTxt kind:#err
+                    messageBox (errTxt + "\n\n" + (this.tgFormatDiscoveryReport missingPaths searchDirs)) title:"Рендеры в Telegram"
+                )
+            )
+        )
+    ),
+
     fn buildWin rootCtl = (
+        this.tgLoadPrefs()
         uiRoot = mkPanel rootCtl cBg
-        uiPlace uiRoot 0 0 600 710
+        uiPlace uiRoot 0 0 600 830
         uiTabs = #(); uiTabBtns = #(); uiAllInputs = #()
 
         -- Шапка
@@ -2685,8 +3374,8 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · v2.9" 8.5 cSub
-        uiPlace lbSub 54 28 440 16
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.0" 8.5 cSub
+        uiPlace lbSub 54 28 480 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
         uiPlace btnHelp 560 12 28 28; uiRound btnHelp 0
@@ -2707,7 +3396,7 @@ struct CoronaAutoTechController
             append uiTabBtns tb
 
             local tp = mkPanel uiRoot cBg
-            uiPlace tp 0 88 600 588
+            uiPlace tp 0 88 600 708
             tp.Visible = (i == activeTab)
             append uiTabs tp
         )
@@ -2744,7 +3433,7 @@ struct CoronaAutoTechController
         uiPlace bApplyR 372 248 192 28; uiRound bApplyR 8
 
         local cCams = mkPanel t1 cPanel
-        uiPlace cCams 12 298 576 284; uiRound cCams 10
+        uiPlace cCams 12 298 576 404; uiRound cCams 10
         local lCTitle = mkLbl cCams "Список назначенных камер (двойной клик — в вид)" 9.0 cSub
         uiPlace lCTitle 12 6 400 18
 
@@ -2752,33 +3441,33 @@ struct CoronaAutoTechController
         uiCamList.BackColor = uiDC cInput; uiCamList.ForeColor = uiDC cText
         uiCamList.BorderStyle = (dotNetClass "System.Windows.Forms.BorderStyle").None
         uiCamList.Font = uiFont 8.5
-        uiPlace uiCamList 12 28 552 172
+        uiPlace uiCamList 12 28 552 292
         cCams.Controls.Add uiCamList
         dotNet.addEventHandler uiCamList "SelectedIndexChanged" CBH_onCamSel
         dotNet.addEventHandler uiCamList "DoubleClick" CBH_onCamDbl
         dotNet.setLifetimeControl uiCamList #dotnet
 
-        local lEN = mkLbl cCams "Имя:" 8.5 cSub; uiPlace lEN 12 208 32 22
-        uiEditName = mkInp cCams "" "cam_name" 46 208 214 22
-        local lEW = mkLbl cCams "Ш:" 8.5 cSub; uiPlace lEW 266 208 20 22
-        uiEditW = mkInp cCams "1800" "cam_w" 288 208 56 22 align:#right
+        local lEN = mkLbl cCams "Имя:" 8.5 cSub; uiPlace lEN 12 328 32 22
+        uiEditName = mkInp cCams "" "cam_name" 46 328 214 22
+        local lEW = mkLbl cCams "Ш:" 8.5 cSub; uiPlace lEW 266 328 20 22
+        uiEditW = mkInp cCams "1800" "cam_w" 288 328 56 22 align:#right
         local bESw = mkBtn cCams "⇄" cCard cText "cam_swap" fsz:8.5
-        uiPlace bESw 348 208 24 22; uiRound bESw 5
-        local lEH = mkLbl cCams "В:" 8.5 cSub; uiPlace lEH 376 208 20 22
-        uiEditH = mkInp cCams "1350" "cam_h" 398 208 56 22 align:#right
-        local lEF = mkLbl cCams "Кадр:" 8.5 cSub; uiPlace lEF 462 208 38 22
-        uiEditFrame = mkInp cCams "0" "cam_frame" 502 208 62 22 align:#right
+        uiPlace bESw 348 328 24 22; uiRound bESw 5
+        local lEH = mkLbl cCams "В:" 8.5 cSub; uiPlace lEH 376 328 20 22
+        uiEditH = mkInp cCams "1350" "cam_h" 398 328 56 22 align:#right
+        local lEF = mkLbl cCams "Кадр:" 8.5 cSub; uiPlace lEF 462 328 38 22
+        uiEditFrame = mkInp cCams "0" "cam_frame" 502 328 62 22 align:#right
 
         local bCSave = mkBtn cCams "Сохранить" cAccent cAccentText "cam_save" bold:true fsz:8.5
-        uiPlace bCSave 12 240 100 30; uiRound bCSave 8
+        uiPlace bCSave 12 360 100 30; uiRound bCSave 8
         local bCJump = mkBtn cCams "В камеру (Вид)" cCard cText "cam_jump" fsz:8.5
-        uiPlace bCJump 118 240 112 30; uiRound bCJump 8
+        uiPlace bCJump 118 360 112 30; uiRound bCJump 8
         local bCRep = mkBtn cCams "Заменить на выдел." cCard cText "cam_replace" fsz:8.5
-        uiPlace bCRep 236 240 124 30; uiRound bCRep 8
+        uiPlace bCRep 236 360 124 30; uiRound bCRep 8
         local bCTog = mkBtn cCams "Вкл/Выкл" cCard cText "cam_toggle" fsz:8.5
-        uiPlace bCTog 366 240 94 30; uiRound bCTog 8
+        uiPlace bCTog 366 360 94 30; uiRound bCTog 8
         local bCDel = mkBtn cCams "Удалить" cCard cErr "cam_remove" fsz:8.5
-        uiPlace bCDel 466 240 98 30; uiRound bCDel 8
+        uiPlace bCDel 466 360 98 30; uiRound bCDel 8
 
         -- ==================== ВКЛАДКА 2: ГЕНЕРАТОР TECH ====================
         local t2 = uiTabs[2]
@@ -2840,7 +3529,7 @@ struct CoronaAutoTechController
         -- ==================== ВКЛАДКА 3: ПРЕСЕТЫ И BATCH ====================
         local t3 = uiTabs[3]
         local cPre = mkPanel t3 cPanel
-        uiPlace cPre 12 4 576 232; uiRound cPre 10
+        uiPlace cPre 12 4 576 222; uiRound cPre 10
         mkTog cPre "Лимит широкой стороны (при создании):" "opt_maxdim" 12 8 264 24 useMaxDim
         mkInp cPre (maxDim as string) "opt_maxdim_val" 280 9 64 22 align:#right
         mkTog cPre "Авто-пресет к новым" "opt_autopre" 362 8 198 24 autoApplyPreset
@@ -2895,59 +3584,100 @@ struct CoronaAutoTechController
         uiPlace bSaveC 384 166 180 28; uiRound bSaveC 7
 
         local lRpsNote = mkLbl cPre "При переключении Черновой ↔ Чистовой правки Render Setup автоматически сохраняются в проект" 7.5 cSub
-        uiPlace lRpsNote 12 204 552 18
+        uiPlace lRpsNote 12 198 552 18
 
         local cSc = mkPanel t3 cPanel
-        uiPlace cSc 12 242 576 92; uiRound cSc 10
+        uiPlace cSc 12 232 576 88; uiRound cSc 10
         local lScT = mkLbl cSc "Масштабирование разрешения (для чистовых рендеров)" 9.0 cSub
-        uiPlace lScT 12 6 400 18
-        local bS05 = mkBtn cSc "0.5x" cCard cText "sc:0.5" fsz:8.5; uiPlace bS05 12 28 58 24; uiRound bS05 6
-        local bS075 = mkBtn cSc "0.75x" cCard cText "sc:0.75" fsz:8.5; uiPlace bS075 74 28 58 24; uiRound bS075 6
-        local bS10 = mkBtn cSc "1.0x (База)" cCard cText "sc:1.0" fsz:8.5; uiPlace bS10 136 28 84 24; uiRound bS10 6
-        local bS15 = mkBtn cSc "1.5x" cCard cText "sc:1.5" fsz:8.5; uiPlace bS15 224 28 58 24; uiRound bS15 6
-        local bS20 = mkBtn cSc "2.0x" cCard cText "sc:2.0" fsz:8.5; uiPlace bS20 286 28 58 24; uiRound bS20 6
-        local lScC = mkLbl cSc "Свой:" 8.5 cSub; uiPlace lScC 356 28 38 22
-        mkInp cSc (resMultiplier as string) "sc_custom_val" 396 28 60 22 align:#right
-        local bScGo = mkBtn cSc "Применить" cCard cText "sc_custom" fsz:8.5; uiPlace bScGo 462 28 102 24; uiRound bScGo 6
+        uiPlace lScT 12 5 400 18
+        local bS05 = mkBtn cSc "0.5x" cCard cText "sc:0.5" fsz:8.5; uiPlace bS05 12 26 58 24; uiRound bS05 6
+        local bS075 = mkBtn cSc "0.75x" cCard cText "sc:0.75" fsz:8.5; uiPlace bS075 74 26 58 24; uiRound bS075 6
+        local bS10 = mkBtn cSc "1.0x (База)" cCard cText "sc:1.0" fsz:8.5; uiPlace bS10 136 26 84 24; uiRound bS10 6
+        local bS15 = mkBtn cSc "1.5x" cCard cText "sc:1.5" fsz:8.5; uiPlace bS15 224 26 58 24; uiRound bS15 6
+        local bS20 = mkBtn cSc "2.0x" cCard cText "sc:2.0" fsz:8.5; uiPlace bS20 286 26 58 24; uiRound bS20 6
+        local lScC = mkLbl cSc "Свой:" 8.5 cSub; uiPlace lScC 356 26 38 22
+        mkInp cSc (resMultiplier as string) "sc_custom_val" 396 26 60 22 align:#right
+        local bScGo = mkBtn cSc "Применить" cCard cText "sc_custom" fsz:8.5; uiPlace bScGo 462 26 102 24; uiRound bScGo 6
 
-        local bScAll = mkBtn cSc "Масштаб ко ВСЕМ" cCard cText "sc_all" fsz:8.5; uiPlace bScAll 12 58 180 26; uiRound bScAll 7
-        local bScRm = mkBtn cSc "К активной комнате" cCard cText "sc_room" fsz:8.5; uiPlace bScRm 198 58 180 26; uiRound bScRm 7
-        local bScSel = mkBtn cSc "К выбранной камере" cCard cText "sc_sel" fsz:8.5; uiPlace bScSel 384 58 180 26; uiRound bScSel 7
+        local bScAll = mkBtn cSc "Масштаб ко ВСЕМ" cCard cText "sc_all" fsz:8.5; uiPlace bScAll 12 55 180 26; uiRound bScAll 7
+        local bScRm = mkBtn cSc "К активной комнате" cCard cText "sc_room" fsz:8.5; uiPlace bScRm 198 55 180 26; uiRound bScRm 7
+        local bScSel = mkBtn cSc "К выбранной камере" cCard cText "sc_sel" fsz:8.5; uiPlace bScSel 384 55 180 26; uiRound bScSel 7
 
         local cOut = mkPanel t3 cPanel
-        uiPlace cOut 12 340 576 92; uiRound cOut 10
+        uiPlace cOut 12 326 576 88; uiRound cOut 10
         local lOutT = mkLbl cOut "Папка сохранения рендеров (Batch Render)" 9.0 cSub
-        uiPlace lOutT 12 6 400 18
-        uiOutDir = mkInp cOut outDir "out_dir" 12 28 470 22
-        local bBrOut = mkBtn cOut "Папка..." cCard cText "out_browse" fsz:8.5; uiPlace bBrOut 488 28 76 22; uiRound bBrOut 6
+        uiPlace lOutT 12 5 400 18
+        uiOutDir = mkInp cOut outDir "out_dir" 12 26 470 22
+        local bBrOut = mkBtn cOut "Папка..." cCard cText "out_browse" fsz:8.5; uiPlace bBrOut 488 26 76 22; uiRound bBrOut 6
 
-        local lFmt = mkLbl cOut "Формат:" 8.5 cSub; uiPlace lFmt 12 58 54 22
+        local lFmt = mkLbl cOut "Формат:" 8.5 cSub; uiPlace lFmt 12 55 54 22
         local bExt = mkBtn cOut (extList[extIdx] + " ▾") cInput cText "out_ext_cycle" fsz:8.5
-        uiPlace bExt 70 57 76 24; uiRound bExt 6
-        mkTog cOut "Добавлять '_' перед кадром" "out_under" 156 57 254 24 addUnderscore
+        uiPlace bExt 70 54 76 24; uiRound bExt 6
+        mkTog cOut "Добавлять '_' перед кадром" "out_under" 156 54 254 24 addUnderscore
         local bOutApply = mkBtn cOut "Применить ко всем" cAccent cAccentText "out_apply_all" bold:true fsz:8.5
-        uiPlace bOutApply 420 57 144 24; uiRound bOutApply 6
+        uiPlace bOutApply 420 54 144 24; uiRound bOutApply 6
 
         local cBat = mkPanel t3 cPanel
-        uiPlace cBat 12 438 576 134; uiRound cBat 10
+        uiPlace cBat 12 420 576 126; uiRound cBat 10
         local bSync = mkBtn cBat "Синхронизировать ВСЕ камеры сцены в Batch Render" cCard cText "batch_sync" fsz:9.0
-        uiPlace bSync 12 10 552 32; uiRound bSync 8
+        uiPlace bSync 12 8 552 28; uiRound bSync 8
         local bSort = mkBtn cBat "ОТСОРТИРОВАТЬ И ВЫРОВНЯТЬ НУМЕРАЦИЮ (1..N)" cAccent cAccentText "batch_sort" bold:true fsz:9.5
-        uiPlace bSort 12 48 552 38; uiRound bSort 19
+        uiPlace bSort 12 42 552 36; uiRound bSort 18
 
         local bOpenB = mkBtn cBat "Открыть / Обновить Batch Render" cCard cText "batch_open" fsz:8.5
-        uiPlace bOpenB 12 94 264 30; uiRound bOpenB 8
+        uiPlace bOpenB 12 86 264 30; uiRound bOpenB 8
         uiBtnDraft = mkBtn cBat "Черновой" cCard cText "mode_draft" bold:true fsz:9.0
-        uiPlace uiBtnDraft 284 94 136 30; uiRound uiBtnDraft 8
+        uiPlace uiBtnDraft 284 86 136 30; uiRound uiBtnDraft 8
         uiBtnFinal = mkBtn cBat "Чистовой" cCard cText "mode_final" bold:true fsz:9.0
-        uiPlace uiBtnFinal 426 94 138 30; uiRound uiBtnFinal 8
+        uiPlace uiBtnFinal 426 86 138 30; uiRound uiBtnFinal 8
+
+        -- Блок: Рендеры в Telegram
+        local cTg = mkPanel t3 cPanel
+        uiPlace cTg 12 552 576 150; uiRound cTg 10
+        local lTgT = mkLbl cTg "Рендеры в Telegram" 9.0 cSub bold:true
+        uiPlace lTgT 12 6 200 18
+        mkTog cTg "Отправлять в Telegram" "tg_enabled" 376 4 188 22 tgSendEnabled
+
+        local lTgC = mkLbl cTg "Чат:" 8.5 cSub; uiPlace lTgC 12 32 34 22
+        uiTgChat = mkInp cTg tgTargetChat "tg_chat" 48 32 280 22
+        local bTgFind = mkBtn cTg "Найти чат" cCard cText "tg_open_chat" fsz:8.5
+        uiPlace bTgFind 334 31 90 24; uiRound bTgFind 6
+        local bTgTest = mkBtn cTg "Тест" cCard cText "tg_test" fsz:8.5
+        uiPlace bTgTest 428 31 60 24; uiRound bTgTest 6
+        local bTgApp = mkBtn cTg "TG ↗" cCard cText "tg_launch_app" fsz:8.5
+        uiPlace bTgApp 492 31 72 24; uiRound bTgApp 6
+
+        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 65 46 22
+        local aIdx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
+        uiBtnTgAction = mkBtn cTg (tgActionLabels[aIdx] + " ▾") cInput cText "tg_action_cycle" fsz:8.0
+        uiPlace uiBtnTgAction 60 64 196 24; uiRound uiBtnTgAction 6
+        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 64 296 24 tgSaveBeforeClose
+
+        local startLbl = if tgSendEnabled then "ЗАПУСТИТЬ BATCH → В TELEGRAM" else "ЗАПУСТИТЬ BATCH (БЕЗ TELEGRAM)"
+        uiBtnTgStart = mkBtn cTg startLbl cAccent cAccentText "tg_start_batch" bold:true fsz:9.0
+        uiPlace uiBtnTgStart 12 100 326 38; uiRound uiBtnTgStart 19
+        uiBtnTgResend = mkBtn cTg "Отправить готовые" cCard cText "tg_send_existing" fsz:8.5
+        uiPlace uiBtnTgResend 344 100 142 38; uiRound uiBtnTgResend 8
+        uiBtnTgCancel = mkBtn cTg "Стоп" cCard cErr "tg_cancel" bold:true fsz:8.5
+        uiPlace uiBtnTgCancel 492 100 72 38; uiRound uiBtnTgCancel 8
+        try (
+            local ttTg = dotNetObject "System.Windows.Forms.ToolTip"
+            ttTg.SetToolTip uiTgChat "Точное название чата или группы в Telegram Desktop (например: Избранное)"
+            ttTg.SetToolTip bTgFind "Найти и открыть указанный чат в Telegram Desktop без отправки сообщений"
+            ttTg.SetToolTip bTgTest "Отправить короткое тестовое сообщение в указанный чат"
+            ttTg.SetToolTip bTgApp "Открыть приложение Telegram Desktop"
+            ttTg.SetToolTip uiBtnTgResend "Найти и отправить файлы последнего Batch Render без повторного запуска рендера"
+            ttTg.SetToolTip uiBtnTgCancel "Остановить ожидание файлов или отменить автозакрытие / выключение ПК"
+            dotNet.setLifetimeControl ttTg #dotnet
+        )catch()
 
         -- Нижняя строка состояния
         uiDot = mkPanel uiRoot cSub
-        uiPlace uiDot 14 688 8 8; uiRound uiDot 0
+        uiPlace uiDot 14 808 8 8; uiRound uiDot 0
         uiStatus = mkLbl uiRoot "Готов к работе." 8.5 cSub
-        uiPlace uiStatus 28 682 560 20
+        uiPlace uiStatus 28 802 560 20
         this.updateRenderModeUI()
+        this.tgUpdateUI()
     ),
 
     fn getDefaultRpsDir = (
@@ -3147,9 +3877,10 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v2.9" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.0" width:600 height:830
         (
-            dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
+            dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:830
+            timer tmTgPoll "" interval:1500 active:false
             on rol_CoronaAutoTechMgr open do
             (
                 g_CoronaAutoTechMgr.buildWin rootCtl
@@ -3163,10 +3894,17 @@ struct CoronaAutoTechController
                 )
                 if not (isValidNode initCam) do initCam = viewport.getCamera()
                 g_CoronaAutoTechMgr.refreshPreviewListUI selectCam:initCam
+                if findItem #(#opening, #testing, #stabilizing, #sending) g_CoronaAutoTechMgr.tgPhase > 0 do
+                    tmTgPoll.active = true
+            )
+            on tmTgPoll tick do
+            (
+                if g_CoronaAutoTechMgr != undefined do g_CoronaAutoTechMgr.tgOnPollTick()
             )
             on rol_CoronaAutoTechMgr close do
             (
                 enableAccelerators = true
+                tmTgPoll.active = false
                 try(g_CoronaAutoTechMgr.dialogPos = GetDialogPos rol_CoronaAutoTechMgr)catch()
             )
         )
@@ -3267,6 +4005,8 @@ fn CBH_onTog s e = (
         "opt_maxdim": (g.useMaxDim = not g.useMaxDim; g.setTogUI p g.useMaxDim; g.saveToScene())
         "opt_autopre": (g.autoApplyPreset = not g.autoApplyPreset; g.setTogUI p g.autoApplyPreset; g.saveToScene())
         "out_under": (g.addUnderscore = not g.addUnderscore; g.setTogUI p g.addUnderscore; g.saveToScene())
+        "tg_enabled": (g.tgSendEnabled = not g.tgSendEnabled; g.setTogUI p g.tgSendEnabled; g.tgUpdateUI(); g.tgSavePrefs())
+        "tg_save_scene": (g.tgSaveBeforeClose = not g.tgSaveBeforeClose; g.setTogUI p g.tgSaveBeforeClose; g.tgSavePrefs())
     )
 )
 fn CBH_onInpKey s e = (
@@ -3308,6 +4048,7 @@ fn CBH_onInpLost s e = (
             "conf_path": (g.presetConfPath = s.Text; g.saveToScene())
             "out_dir": (g.outDir = s.Text; g.saveToScene())
             "sc_custom_val": (local v = (substituteString s.Text "," ".") as float; if v != undefined and v >= 0.1 do (g.resMultiplier = v; g.saveToScene()))
+            "tg_chat": (g.tgTargetChat = trimRight (trimLeft s.Text); g.tgSavePrefs())
         )
     )
 )
@@ -3331,10 +4072,11 @@ fn CBH_onCmd s e = (
     )
     if g.uiConfPath != undefined do g.presetConfPath = g.uiConfPath.Text
     if g.uiOutDir != undefined do g.outDir = g.uiOutDir.Text
+    if g.uiTgChat != undefined do g.tgTargetChat = trimRight (trimLeft g.uiTgChat.Text)
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v2.9 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v3.0 (CreativeLaunch)\n\n" +
                 "1. Комнаты и Очередь:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
@@ -3343,7 +4085,8 @@ fn CBH_onCmd s e = (
                 "   • Выберите замкнутый сплайн (Rectangle / Line), задайте камеры по стенам и нажмите «Создать».\n\n" +
                 "3. Пресеты и Batch:\n" +
                 "   • «Черновой ↔ Чистовой» — переключение полного Render Setup (.rps) и разрешения. «По умолч.» сохраняет для всех проектов, «В проект» — только в текущую сцену.\n" +
-                "   • Пресеты Tone Mapping (.conf), масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render."
+                "   • Пресеты Tone Mapping (.conf), масштаб (0.5x–2.0x), папка вывода и сортировка Batch Render.\n" +
+                "   • «Рендеры в Telegram» — запуск очереди Batch Render с автоматической отправкой готовых файлов в выбранный чат Telegram Desktop (без сжатия) и авто-закрытием/выключением ПК."
             ) title:"Справка — CAMERA BATCH"
         )
         "add_row": (g.addRoomRow(); g.rebuildRoomRows(); g.refreshTechGeneratorUI(); g.setStatus "Добавлена новая комната" kind:#ok)
@@ -3464,6 +4207,20 @@ fn CBH_onCmd s e = (
         )
         "mode_draft": (g.setStatus (g.switchRenderPreset #draft) kind:#ok)
         "mode_final": (g.setStatus (g.switchRenderPreset #final) kind:#ok)
+        "tg_action_cycle": (
+            g.tgSelectedAction = (mod g.tgSelectedAction 3) + 1
+            g.tgUpdateUI()
+            g.tgSavePrefs()
+        )
+        "tg_open_chat": (g.tgOpenChatOnly())
+        "tg_test": (g.tgSendTest())
+        "tg_launch_app": (
+            if g.tgOpenApp() then g.setStatus "Открываю Telegram Desktop..." kind:#ok
+            else g.setStatus "Не удалось запустить Telegram Desktop автоматически." kind:#err
+        )
+        "tg_start_batch": (g.tgStartBatchWorkflow())
+        "tg_send_existing": (g.tgSendExistingWorkflow())
+        "tg_cancel": (g.tgCancelWorkflow())
     )
 )
 
