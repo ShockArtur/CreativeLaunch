@@ -91,6 +91,7 @@ struct CoronaAutoTechController
     uiBtnFinal = undefined,
     activeRenderMode = "",
     uiTgChat = undefined,
+    uiTgPass = undefined,
     uiBtnTgAction = undefined,
     uiBtnTgStart = undefined,
     uiBtnTgResend = undefined,
@@ -100,6 +101,7 @@ struct CoronaAutoTechController
     -- Рендеры в Telegram (интеграция Batch-Render Manager)
     tgSendEnabled = true,
     tgTargetChat = "",
+    tgPasscode = "",
     tgSelectedAction = 1, -- 1: Ничего не делать, 2: Закрыть 3ds Max, 3: Выключить ПК (15 мин)
     tgActionLabels = #("Ничего не делать", "Закрыть 3ds Max", "Выключить ПК (15 мин)"),
     tgSaveBeforeClose = true,
@@ -2731,9 +2733,52 @@ struct CoronaAutoTechController
         )catch()
     ),
 
+    fn tgLoadPasscode = (
+        local pth = (this.tgGetDataRoot()) + "\\tg_passcode.dat"
+        tgPasscode = ""
+        if doesFileExist pth do (
+            try (
+                dotNet.loadAssembly "System.Security"
+                local b64 = trimRight (trimLeft (this.tgReadText pth))
+                if b64 != "" do (
+                    local conv = dotNetClass "System.Convert"
+                    local encBytes = conv.FromBase64String b64
+                    local pd = dotNetClass "System.Security.Cryptography.ProtectedData"
+                    local scope = (dotNetClass "System.Security.Cryptography.DataProtectionScope").CurrentUser
+                    local plainBytes = pd.Unprotect encBytes undefined scope
+                    local utf8 = dotNetObject "System.Text.UTF8Encoding" false
+                    tgPasscode = utf8.GetString plainBytes
+                )
+            )catch(tgPasscode = "")
+        )
+        tgPasscode
+    ),
+
+    fn tgSavePasscode passStr = (
+        local pth = (this.tgGetDataRoot()) + "\\tg_passcode.dat"
+        tgPasscode = if passStr != undefined then passStr else ""
+        if tgPasscode == "" then (
+            this.tgDeleteFile pth
+            return true
+        )
+        try (
+            dotNet.loadAssembly "System.Security"
+            local utf8 = dotNetObject "System.Text.UTF8Encoding" false
+            local plainBytes = utf8.GetBytes tgPasscode
+            local pd = dotNetClass "System.Security.Cryptography.ProtectedData"
+            local scope = (dotNetClass "System.Security.Cryptography.DataProtectionScope").CurrentUser
+            local encBytes = pd.Protect plainBytes undefined scope
+            local conv = dotNetClass "System.Convert"
+            local b64 = conv.ToBase64String encBytes
+            this.tgWriteText pth b64
+            true
+        )catch(false)
+    ),
+
     fn tgLoadPrefs = (
         local root = this.tgGetDataRoot()
         tgTargetChat = trimRight (trimLeft (this.tgReadText (root + "\\desktop_target_chat.txt")))
+        this.tgLoadPasscode()
         local iniP = root + "\\cl_tg_prefs.ini"
         if doesFileExist iniP do (
             local vSend = getINISetting iniP "Telegram" "sendEnabled"
@@ -3374,7 +3419,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.1" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.2" 8.5 cSub
         uiPlace lbSub 54 28 480 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3634,7 +3679,7 @@ struct CoronaAutoTechController
         -- ==================== ВКЛАДКА 4: РЕНДЕРЫ В TELEGRAM ====================
         local t4 = uiTabs[4]
         local cTg = mkPanel t4 cPanel
-        uiPlace cTg 12 4 576 198; uiRound cTg 10
+        uiPlace cTg 12 4 576 212; uiRound cTg 10
         local lTgT = mkLbl cTg "Рендеры в Telegram" 9.5 cText bold:true
         uiPlace lTgT 12 10 220 20
         mkTog cTg "Отправлять в Telegram" "tg_enabled" 376 8 188 24 tgSendEnabled
@@ -3648,22 +3693,31 @@ struct CoronaAutoTechController
         local bTgApp = mkBtn cTg "TG ↗" cCard cText "tg_launch_app" fsz:8.5
         uiPlace bTgApp 492 43 72 24; uiRound bTgApp 6
 
-        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 82 46 22
+        local lTgP = mkLbl cTg "Код-пароль:" 8.5 cSub; uiPlace lTgP 12 78 74 22
+        uiTgPass = mkInp cTg tgPasscode "tg_pass" 88 78 240 22
+        uiTgPass.UseSystemPasswordChar = true
+        local bTgClrP = mkBtn cTg "Очистить" cCard cText "tg_clear_pass" fsz:8.5
+        uiPlace bTgClrP 334 77 90 24; uiRound bTgClrP 6
+        local lTgPH = mkLbl cTg "если TG заблокирован" 7.5 cSub; uiPlace lTgPH 428 81 136 18
+
+        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 114 46 22
         local aIdx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
         uiBtnTgAction = mkBtn cTg (tgActionLabels[aIdx] + " ▾") cInput cText "tg_action_cycle" fsz:8.0
-        uiPlace uiBtnTgAction 60 81 196 24; uiRound uiBtnTgAction 6
-        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 81 296 24 tgSaveBeforeClose
+        uiPlace uiBtnTgAction 60 113 196 24; uiRound uiBtnTgAction 6
+        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 113 296 24 tgSaveBeforeClose
 
         local startLbl = if tgSendEnabled then "ЗАПУСТИТЬ BATCH → В TELEGRAM" else "ЗАПУСТИТЬ BATCH (БЕЗ TELEGRAM)"
         uiBtnTgStart = mkBtn cTg startLbl cAccent cAccentText "tg_start_batch" bold:true fsz:9.5
-        uiPlace uiBtnTgStart 12 126 326 42; uiRound uiBtnTgStart 21
+        uiPlace uiBtnTgStart 12 154 326 42; uiRound uiBtnTgStart 21
         uiBtnTgResend = mkBtn cTg "Отправить готовые" cCard cText "tg_send_existing" fsz:8.5
-        uiPlace uiBtnTgResend 344 126 142 42; uiRound uiBtnTgResend 8
+        uiPlace uiBtnTgResend 344 154 142 42; uiRound uiBtnTgResend 8
         uiBtnTgCancel = mkBtn cTg "Стоп" cCard cErr "tg_cancel" bold:true fsz:8.5
-        uiPlace uiBtnTgCancel 492 126 72 42; uiRound uiBtnTgCancel 8
+        uiPlace uiBtnTgCancel 492 154 72 42; uiRound uiBtnTgCancel 8
         try (
             local ttTg = dotNetObject "System.Windows.Forms.ToolTip"
             ttTg.SetToolTip uiTgChat "Точное название чата или группы в Telegram Desktop (например: Избранное)"
+            ttTg.SetToolTip uiTgPass "Локальный код-пароль Telegram Desktop (шифруется через Windows DPAPI только для этого ПК)"
+            ttTg.SetToolTip bTgClrP "Удалить сохранённый код-пароль с этого ПК"
             ttTg.SetToolTip bTgFind "Найти и открыть указанный чат в Telegram Desktop без отправки сообщений"
             ttTg.SetToolTip bTgTest "Отправить короткое тестовое сообщение в указанный чат"
             ttTg.SetToolTip bTgApp "Открыть приложение Telegram Desktop"
@@ -3673,15 +3727,17 @@ struct CoronaAutoTechController
         )catch()
 
         local cTgInfo = mkPanel t4 cPanel
-        uiPlace cTgInfo 12 212 576 116; uiRound cTgInfo 10
+        uiPlace cTgInfo 12 224 576 134; uiRound cTgInfo 10
         local lTgIT = mkLbl cTgInfo "Памятка по работе" 9.0 cSub bold:true
         uiPlace lTgIT 12 10 220 18
-        local lTgI1 = mkLbl cTgInfo "• Telegram Desktop должен быть запущен и разблокирован на этом ПК." 8.5 cSub
+        local lTgI1 = mkLbl cTgInfo "• Telegram Desktop должен быть запущен на этом ПК." 8.5 cSub
         uiPlace lTgI1 12 34 552 18
-        local lTgI2 = mkLbl cTgInfo "• Укажите точное название чата (как в списке диалогов) и проверьте кнопкой «Тест»." 8.5 cSub
+        local lTgI2 = mkLbl cTgInfo "• Если включён код-пароль, укажите его выше — он хранится локально в шифрованном виде (DPAPI)." 8.5 cSub
         uiPlace lTgI2 12 56 552 18
-        local lTgI3 = mkLbl cTgInfo "• Рендеры отправляются файлами без сжатия сразу после окончания Batch Render." 8.5 cSub
+        local lTgI3 = mkLbl cTgInfo "• Укажите точное название чата (как в списке диалогов) и проверьте кнопкой «Тест»." 8.5 cSub
         uiPlace lTgI3 12 78 552 18
+        local lTgI4 = mkLbl cTgInfo "• Рендеры отправляются файлами без сжатия сразу после окончания Batch Render." 8.5 cSub
+        uiPlace lTgI4 12 100 552 18
 
         -- Нижняя строка состояния
         uiDot = mkPanel uiRoot cSub
@@ -3889,7 +3945,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.1" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.2" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             timer tmTgPoll "" interval:1500 active:false
@@ -4061,6 +4117,7 @@ fn CBH_onInpLost s e = (
             "out_dir": (g.outDir = s.Text; g.saveToScene())
             "sc_custom_val": (local v = (substituteString s.Text "," ".") as float; if v != undefined and v >= 0.1 do (g.resMultiplier = v; g.saveToScene()))
             "tg_chat": (g.tgTargetChat = trimRight (trimLeft s.Text); g.tgSavePrefs())
+            "tg_pass": (g.tgSavePasscode s.Text)
         )
     )
 )
@@ -4088,7 +4145,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v3.1 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v3.2 (CreativeLaunch)\n\n" +
                 "1. Комнаты:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
@@ -4227,6 +4284,11 @@ fn CBH_onCmd s e = (
         )
         "tg_open_chat": (g.tgOpenChatOnly())
         "tg_test": (g.tgSendTest())
+        "tg_clear_pass": (
+            if g.uiTgPass != undefined do g.uiTgPass.Text = ""
+            g.tgSavePasscode ""
+            g.setStatus "Сохранённый код-пароль Telegram удалён с этого ПК." kind:#ok
+        )
         "tg_launch_app": (
             if g.tgOpenApp() then g.setStatus "Открываю Telegram Desktop..." kind:#ok
             else g.setStatus "Не удалось запустить Telegram Desktop автоматически." kind:#err

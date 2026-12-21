@@ -153,6 +153,7 @@ public static class PRMNative {
 '@
 if (-not ('PRMNative' -as [type])) { Add-Type -TypeDefinition $nativeSource -Language CSharp }
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Security
 try {
     Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
     Add-Type -AssemblyName UIAutomationTypes -ErrorAction Stop
@@ -368,8 +369,104 @@ function Click-AllChatsTab($Process, [IntPtr]$TelegramHandle) {
     Start-Sleep -Milliseconds 650
 }
 
+function Get-SavedTelegramPasscode {
+    $passPath = Join-Path (Split-Path -Parent $StatusPath) 'tg_passcode.dat'
+    if (-not (Test-Path -LiteralPath $passPath -PathType Leaf)) { return '' }
+    try {
+        $b64 = ([System.IO.File]::ReadAllText($passPath, [System.Text.UTF8Encoding]::new($false))).Trim()
+        if ([string]::IsNullOrWhiteSpace($b64)) { return '' }
+        $encBytes = [Convert]::FromBase64String($b64)
+        $plainBytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
+            $encBytes,
+            $null,
+            [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+        )
+        return [System.Text.Encoding]::UTF8.GetString($plainBytes)
+    } catch {
+        Write-Log ('Could not decrypt tg_passcode.dat: ' + $_.Exception.Message)
+        return ''
+    }
+}
+
+function Test-TelegramLockScreen([IntPtr]$TelegramHandle) {
+    $info = [PSCustomObject]@{ IsLocked = $false; PassEdit = $null }
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($TelegramHandle)
+        if ($null -eq $root) { return $info }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition
+        )
+        $hasAllChats = $false
+        $hasLockHint = $false
+        $editCandidates = @()
+        foreach ($el in $all) {
+            try {
+                if ($el.Current.IsOffscreen) { continue }
+                $nm = ([string]$el.Current.Name).Trim()
+                if ($nm -match '^(?i:Все\s+чаты|All\s+chats)$') { $hasAllChats = $true; break }
+                if ($nm -match '(?i:код-парол|passcode|разблокир|unlock|забыли\s+код|forgot\s+passcode|enter\s+your\s+local)') {
+                    $hasLockHint = $true
+                }
+                if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit) {
+                    $editCandidates += $el
+                    if ($el.Current.IsPassword) { $hasLockHint = $true }
+                }
+            } catch { }
+        }
+        if (-not $hasAllChats -and $hasLockHint) {
+            $info.IsLocked = $true
+            $passEl = $editCandidates | Where-Object { try { $_.Current.IsPassword } catch { $false } } | Select-Object -First 1
+            if ($null -eq $passEl) { $passEl = $editCandidates | Select-Object -First 1 }
+            $info.PassEdit = $passEl
+        }
+    } catch {
+        Write-Log ('Lock screen check failed: ' + $_.Exception.Message)
+    }
+    return $info
+}
+
+function Unlock-TelegramIfNeeded($Process, [IntPtr]$TelegramHandle) {
+    $lock = Test-TelegramLockScreen $TelegramHandle
+    if (-not $lock.IsLocked) { return }
+
+    Write-Log 'Telegram Desktop lock screen detected.'
+    $pass = Get-SavedTelegramPasscode
+    if ([string]::IsNullOrEmpty($pass)) {
+        throw 'Telegram Desktop заблокирован код-паролем. Укажите код-пароль во вкладке «4. Telegram» или разблокируйте Telegram вручную.'
+    }
+
+    Set-Status 'PROGRESS|Telegram заблокирован. Ввожу сохранённый код-пароль...'
+    $h = Activate-Telegram $Process
+    if ($null -ne $lock.PassEdit) {
+        try {
+            $b = $lock.PassEdit.Current.BoundingRectangle
+            if (-not $b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0) {
+                [PRMNative]::Click([int]($b.Left + ($b.Width / 2)), [int]($b.Top + ($b.Height / 2)))
+                Start-Sleep -Milliseconds 150
+            } else {
+                $lock.PassEdit.SetFocus()
+                Start-Sleep -Milliseconds 150
+            }
+        } catch { }
+    }
+    Send-Key '^a'
+    Paste-Text $pass
+    Start-Sleep -Milliseconds 120
+    try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 1000
+
+    $after = Test-TelegramLockScreen $h
+    if ($after.IsLocked) {
+        throw 'Не удалось разблокировать Telegram Desktop. Проверьте правильность код-пароля во вкладке «4. Telegram».'
+    }
+    Write-Log 'Telegram Desktop unlocked successfully.'
+}
+
 function Open-TargetChat($Process) {
     $h = Activate-Telegram $Process
+    Unlock-TelegramIfNeeded $Process $h
     Click-AllChatsTab $Process $h
     Set-Status 'PROGRESS|Открываю поиск после переключения на «Все чаты»...'
     # Search only after explicitly leaving Archive and returning to All chats.
