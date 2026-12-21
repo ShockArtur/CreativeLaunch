@@ -1,5 +1,5 @@
 /*
-ZAPIL - усовка 45 в один клик                         v2.11
+ZAPIL - усовка 45 в один клик                         v2.12
 3ds Max 2022-2027
 
 Для моделей FloorGenerator (и любых плиток/панелей), сходящихся на внешнем углу.
@@ -82,7 +82,7 @@ try (destroyDialog ZAPIL_dlg) catch ()
 
 struct ZapilCore
 (
-	version = "2.11",
+	version = "2.12",
 	prefix = "ZAPIL",
 	lastErr = "",
 	notes = #(),
@@ -123,43 +123,127 @@ struct ZapilCore
 		p
 	),
 
-	-- определяет лицевую сторону плитки по плотности вершин/фасок (±1 или 0 если симметрично)
-	fn frontSideVerts verts n = (
-		if verts.count == 0 do return 0
+	-- данные меша в мире: #(verts, faces, normalAxis, thickness, frontSign)
+	-- frontSign (±1 для односторонних плиток вроде FloorGenerator, 0 для замкнутых боксов)
+	-- определяется по площади полигонов с учётом Mirror (отрицательного Scale), а не по числу вершин
+	fn meshData obj = (
+		local ia = thinInfo obj
+		local n0 = ia[1]
+		local m = snapshotAsMesh obj
+		local nv = m.numverts
+		local nf = m.numfaces
+		local verts = for i = 1 to nv collect (getVert m i)
+		local faces = for f = 1 to nf collect (getFace m f)
+		local otm = obj.objecttransform
+		local flip = if (dot (cross otm.row1 otm.row2) otm.row3) < 0.0 then -1.0 else 1.0
+		local aPlus = 0.0; local aMinus = 0.0; local totalA = 0.0
+		local bestFaceA = -1.0; local bestFaceN = n0
+		for f = 1 to nf do (
+			local fc = faces[f]
+			local p1 = verts[fc.x as integer]
+			local cr = cross (verts[fc.y as integer] - p1) (verts[fc.z as integer] - p1)
+			local a2 = length cr
+			if a2 > 1e-7 do (
+				totalA += a2
+				local fnrm = (cr / a2) * flip
+				if a2 > bestFaceA do (bestFaceA = a2; bestFaceN = fnrm)
+				local c = dot fnrm n0
+				if c > 0.85 then aPlus += a2
+				else if c < -0.85 do aMinus += a2
+			)
+		)
+		-- если на наклонной стене был Reset XForm / Detach и локальная ось OBB не совпала с плоскостью плитки
+		if totalA > 0.0 and (aPlus + aMinus) < (totalA * 0.25) do (
+			local nPlus = 0.0; local nMinus = 0.0
+			for f = 1 to nf do (
+				local fc = faces[f]
+				local p1 = verts[fc.x as integer]
+				local cr = cross (verts[fc.y as integer] - p1) (verts[fc.z as integer] - p1)
+				local a2 = length cr
+				if a2 > 1e-7 do (
+					local fnrm = (cr / a2) * flip
+					local c = dot fnrm bestFaceN
+					if c > 0.85 then nPlus += a2
+					else if c < -0.85 do nMinus += a2
+				)
+			)
+			if (nPlus + nMinus) > ((aPlus + aMinus) * 1.5) do (
+				n0 = bestFaceN
+				aPlus = nPlus
+				aMinus = nMinus
+			)
+		)
 		local dMin = 1e30; local dMax = -1e30
 		for v in verts do (
-			local d = dot v n
+			local d = dot v n0
 			if d < dMin do dMin = d
 			if d > dMax do dMax = d
 		)
-		local thick = dMax - dMin
-		if thick < (mm 0.1) do return 0
-		local band = thick * 0.35
-		local cMin = 0; local cMax = 0
-		for v in verts do (
-			local d = dot v n
-			if d > (dMax - band) do cMax += 1
-			if d < (dMin + band) do cMin += 1
+		local thick = amax (mm 0.1) (dMax - dMin)
+		local fSign = if aPlus > (aMinus * 2.5) then 1 else if aMinus > (aPlus * 2.5) then -1 else 0
+		delete m
+		#(verts, faces, n0, thick, fSign)
+	),
+
+	-- проверка по поперечным сечениям треугольников вдоль линии стыка:
+	-- плитка должна подходить к углу со стороны -u и не продолжаться сразу за угол в +u
+	fn isOuterSide verts faces p e na u eStart eEnd thick lim tol = (
+		local probes = if eEnd <= (eStart + (mm 1.0)) then #((eStart + eEnd) * 0.5) else (
+			local sp = eEnd - eStart
+			#(eStart + sp * 0.25, eStart + sp * 0.5, eStart + sp * 0.75)
 		)
-		if cMax > cMin * 1.15 then 1
-		else if cMin > cMax * 1.15 then -1
-		else 0
+		local beforeLo = -(lim + (mm 40.0))
+		local beforeHi = -(mm 0.5)
+		local afterLo = tol + (mm 1.0)
+		local afterHi = tol + (mm 25.0)
+		local depthLo = -(thick + lim)
+		local hasBefore = false
+
+		for f = 1 to faces.count do (
+			local fc = faces[f]
+			local r1 = verts[fc.x as integer] - p
+			local r2 = verts[fc.y as integer] - p
+			local r3 = verts[fc.z as integer] - p
+			if (amax (amax (dot r1 na) (dot r2 na)) (dot r3 na)) >= depthLo do (
+				local e1 = dot r1 e; local e2 = dot r2 e; local e3 = dot r3 e
+				local tMin = amin (amin e1 e2) e3
+				local tMax = amax (amax e1 e2) e3
+				local x1 = 0.0; local x2 = 0.0; local x3 = 0.0; local xReady = false
+				for ep in probes where ep >= tMin and ep <= tMax do (
+					if not xReady do (x1 = dot r1 u; x2 = dot r2 u; x3 = dot r3 u; xReady = true)
+					local xLo = 1e30; local xHi = -1e30; local hit = false
+					if (e1 <= ep and e2 >= ep) or (e2 <= ep and e1 >= ep) do (
+						local x = if (abs (e2 - e1)) < 1e-5 then (x1 + x2) * 0.5 else (x1 + (x2 - x1) * ((ep - e1) / (e2 - e1)))
+						if x < xLo do xLo = x; if x > xHi do xHi = x; hit = true
+					)
+					if (e2 <= ep and e3 >= ep) or (e3 <= ep and e2 >= ep) do (
+						local x = if (abs (e3 - e2)) < 1e-5 then (x2 + x3) * 0.5 else (x2 + (x3 - x2) * ((ep - e2) / (e3 - e2)))
+						if x < xLo do xLo = x; if x > xHi do xHi = x; hit = true
+					)
+					if (e3 <= ep and e1 >= ep) or (e1 <= ep and e3 >= ep) do (
+						local x = if (abs (e1 - e3)) < 1e-5 then (x3 + x1) * 0.5 else (x3 + (x1 - x3) * ((ep - e3) / (e1 - e3)))
+						if x < xLo do xLo = x; if x > xHi do xHi = x; hit = true
+					)
+					if hit do (
+						if xHi >= afterLo and xLo <= afterHi do return false
+						if xHi >= beforeLo and xLo <= beforeHi do hasBefore = true
+					)
+				)
+			)
+		)
+		hasBefore
 	),
 
 	-- план запила для пары: #(#(индексы, сдвиги, направление) для A, то же для B) или undefined
 	fn pairPlan a b grab gap = (
-		local ia = thinInfo a
-		local ib = thinInfo b
-		local na0 = ia[1]
-		local nb0 = ib[1]
+		local da = meshData a
+		local db = meshData b
+		local va = da[1]; local faFaces = da[2]; local na0 = da[3]; local thickA = da[4]; local fa = da[5]
+		local vb = db[1]; local fbFaces = db[2]; local nb0 = db[3]; local thickB = db[4]; local fb = db[5]
 		if (abs (dot na0 nb0)) > 0.985 do return undefined          -- почти параллельны - это не угол
-		local va = worldVerts a
-		local vb = worldVerts b
-		local fa = frontSideVerts va na0
-		local fb = frontSideVerts vb nb0
-		local lim = grab + 2.0 * (amax ia[2] ib[2])       -- как далеко от линии угла искать
-		local pad = (amax ia[2] ib[2]) + (mm 2.0)         -- допуск вдоль ребра на толщину/фаску
-		local tol = amax grab (ia[2] + ib[2])             -- допуск на возможный перехлёст в углу
+		local maxThick = amax thickA thickB
+		local lim = grab + 2.0 * maxThick                           -- радиус поиска краевых вершин у линии угла
+		local tol = amax (mm 5.0) (grab * 0.8 + maxThick * 0.5)     -- допуск на выступ за внешний угол
 		local h = gap * 0.5
 
 		for sA in #(1.0, -1.0) do (
@@ -169,6 +253,7 @@ struct ZapilCore
 				local na = na0 * sA
 				local nb = nb0 * sB
 				local k = dot na nb
+				if (abs k) > 0.985 do continue
 				local dA = -1e30
 				for v in va do (local d = dot v na; if d > dA do dA = d)
 				local dB = -1e30
@@ -177,43 +262,44 @@ struct ZapilCore
 				local den = 1.0 - k * k
 				local p = (na * (dA - dB * k) + nb * (dB - dA * k)) / den
 				local e = normalize (cross na nb)
-				-- область перекрытия объектов вдоль линии стыка e (чтобы не цеплять швы далеко от проёма)
-				local eMinA = 1e30; local eMaxA = -1e30
-				for v in va do (local te = dot (v - p) e; if te < eMinA do eMinA = te; if te > eMaxA do eMaxA = te)
-				local eMinB = 1e30; local eMaxB = -1e30
-				for v in vb do (local te = dot (v - p) e; if te < eMinB do eMinB = te; if te > eMaxB do eMaxB = te)
-				local eStart = amax eMinA eMinB
-				local eEnd = amin eMaxA eMaxB
-				if eEnd <= eStart + (mm 0.5) do continue
-				local eLo = eStart - pad
-				local eHi = eEnd + pad
-				-- проверка внешнего угла: в зоне стыка объекты не должны выступать перед лицевой плоскостью соседа
-				local maxOutA = -1e30
+				-- находим участок стыка вдоль линии e по вершинам вблизи самой линии угла
+				local eMinA = 1e30; local eMaxA = -1e30; local cntA = 0
 				for v in va do (
 					local r = v - p
 					local te = dot r e
-					if te >= eLo and te <= eHi do (
-						local outD = dot r nb
-						if outD > maxOutA do maxOutA = outD
+					if (length (r - e * te)) < lim do (
+						if te < eMinA do eMinA = te
+						if te > eMaxA do eMaxA = te
+						cntA += 1
 					)
 				)
-				if maxOutA > tol do continue
-				local maxOutB = -1e30
+				if cntA == 0 do continue
+				local eMinB = 1e30; local eMaxB = -1e30; local cntB = 0
 				for v in vb do (
 					local r = v - p
 					local te = dot r e
-					if te >= eLo and te <= eHi do (
-						local outD = dot r na
-						if outD > maxOutB do maxOutB = outD
+					if (length (r - e * te)) < lim do (
+						if te < eMinB do eMinB = te
+						if te > eMaxB do eMaxB = te
+						cntB += 1
 					)
 				)
-				if maxOutB > tol do continue
-				-- плоскость скоса - биссектриса (на прямом угле 45 градусов)
+				if cntB == 0 do continue
+				local eStart = amax eMinA eMinB
+				local eEnd = amin eMaxA eMaxB
+				if eEnd < (eStart - grab) do continue
+				-- плоскость скоса и направления вдоль плиток к линии угла
 				local m = normalize (na - nb)
-				local uA = normalize (nb - na * k)        -- вдоль A к углу
-				local uB = normalize (na - nb * k)        -- вдоль B к углу
+				local uA = normalize (nb - na * k)
+				local uB = normalize (na - nb * k)
+				-- проверяем по сечениям полигонов, что это действительно внешний угол (не внутренний и не Т-стык)
+				if not (isOuterSide va faFaces p e na uA eStart eEnd thickA lim tol) do continue
+				if not (isOuterSide vb fbFaces p e nb uB eStart eEnd thickB lim tol) do continue
 				local muA = dot m uA
 				local muB = dot m uB
+				-- запас lim на концах стыка гарантирует захват угловых вершин проёма без цепляния дальних швов стены
+				local eLo = eStart - lim
+				local eHi = eEnd + lim
 				local idxA = #(); local tA = #()
 				for i = 1 to va.count do (
 					local r = va[i] - p
