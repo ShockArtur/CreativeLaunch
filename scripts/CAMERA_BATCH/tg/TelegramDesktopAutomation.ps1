@@ -22,13 +22,35 @@ $ProgressPreference = 'SilentlyContinue'
 $LogPath = Join-Path (Split-Path -Parent $StatusPath) 'PostRenderManager.log'
 
 function Write-Log([string]$Text) {
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $line = '[{0}] {1}{2}' -f [DateTime]::Now.ToString('yyyy-MM-dd HH:mm:ss'), $Text, [Environment]::NewLine
         [System.IO.File]::AppendAllText($LogPath, $line, [System.Text.UTF8Encoding]::new($false))
     } catch { }
 }
 function Set-Status([string]$Text) {
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $parent = Split-Path -Parent $StatusPath
         if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
         [System.IO.File]::WriteAllText($StatusPath, $Text, [System.Text.UTF8Encoding]::new($false))
@@ -154,6 +176,17 @@ public static class PRMNative {
 if (-not ('PRMNative' -as [type])) { Add-Type -TypeDefinition $nativeSource -Language CSharp }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Security
+function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
 try {
     Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
     Add-Type -AssemblyName UIAutomationTypes -ErrorAction Stop
@@ -163,12 +196,45 @@ try {
 
 function Get-TelegramExecutablePath($Process) {
     $exe = ''
-    try { $exe = [string]$Process.Path } catch { }
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $exe = [string]$Process.Path } catch { }
     if ([string]::IsNullOrWhiteSpace($exe)) {
-        try { $exe = [string]$Process.MainModule.FileName } catch { }
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $exe = [string]$Process.MainModule.FileName } catch { }
     }
     if ([string]::IsNullOrWhiteSpace($exe)) {
-        try {
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
             $wmiProcess = Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId = {0}" -f $Process.Id) -ErrorAction Stop
             if ($null -ne $wmiProcess) { $exe = [string]$wmiProcess.ExecutablePath }
         } catch { Write-Log ('Could not resolve Telegram executable path through CIM: ' + $_.Exception.Message) }
@@ -178,9 +244,31 @@ function Get-TelegramExecutablePath($Process) {
 }
 
 function Get-TelegramHandle($Process) {
-    try { $Process.Refresh() } catch { }
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $Process.Refresh() } catch { }
     $h = [IntPtr]::Zero
-    try { $h = [IntPtr]$Process.MainWindowHandle } catch { }
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $h = [IntPtr]$Process.MainWindowHandle } catch { }
     if ($h -eq [IntPtr]::Zero -or -not [PRMNative]::IsWindow($h)) {
         $h = [PRMNative]::FindTopWindowForProcess([uint32]$Process.Id)
     }
@@ -200,7 +288,18 @@ function Restore-TelegramWindow($Process) {
         if ($exe) {
             Set-Status 'PROGRESS|Telegram свёрнут в трей. Восстанавливаю главное окно...'
             Write-Log ("Telegram main window is hidden. Relaunching existing executable to request single-instance activation: {0}" -f $exe)
-            try {
+            function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                 # Telegram Desktop is a single-instance application. Starting its
                 # executable again forwards an activation request to the running
                 # instance; Telegram then runs its own showFromTray/activate path.
@@ -211,7 +310,18 @@ function Restore-TelegramWindow($Process) {
 
             for ($attempt = 0; $attempt -lt 16; $attempt++) {
                 Start-Sleep -Milliseconds 500
-                try { $Process.Refresh() } catch { }
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $Process.Refresh() } catch { }
                 $h = Get-TelegramHandle $Process
                 if ($h -ne [IntPtr]::Zero -and [PRMNative]::IsWindowVisible($h)) {
                     $isVisible = $true
@@ -256,13 +366,46 @@ function Get-TelegramWindow {
     if ($all.Count -eq 0) {
         throw 'Telegram Desktop не запущен. Запустите приложение и войдите в аккаунт.'
     }
-    Write-Log ("Telegram-like processes: " + (($all | ForEach-Object { try { $_.Refresh() } catch { }; "{0}(pid={1}, hwnd={2}, title='{3}')" -f $_.ProcessName, $_.Id, $_.MainWindowHandle, $_.MainWindowTitle }) -join '; '))
+    Write-Log ("Telegram-like processes: " + (($all | ForEach-Object { function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $_.Refresh() } catch { }; "{0}(pid={1}, hwnd={2}, title='{3}')" -f $_.ProcessName, $_.Id, $_.MainWindowHandle, $_.MainWindowTitle }) -join '; '))
 
     # Prefer the process with a visible main window; if it is in the tray,
     # Restore-TelegramWindow re-activates the existing instance automatically.
-    $candidates = @($all | Sort-Object { try { $_.Refresh() } catch { }; if ($_.MainWindowHandle -ne 0 -and [PRMNative]::IsWindowVisible([IntPtr]$_.MainWindowHandle)) { 0 } else { 1 } })
+    $candidates = @($all | Sort-Object { function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $_.Refresh() } catch { }; if ($_.MainWindowHandle -ne 0 -and [PRMNative]::IsWindowVisible([IntPtr]$_.MainWindowHandle)) { 0 } else { 1 } })
     foreach ($p in $candidates) {
-        try {
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
             [void](Restore-TelegramWindow $p)
             return $p
         } catch {
@@ -318,7 +461,18 @@ function Click-AllChatsTab($Process, [IntPtr]$TelegramHandle) {
     # can resolve against the currently open Archive and select an unrelated chat.
     Set-Status 'PROGRESS|Переключаю Telegram на «Все чаты» перед поиском...'
     $clickedByUIA = $false
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($TelegramHandle)
         if ($null -ne $root) {
             $all = $root.FindAll(
@@ -327,7 +481,18 @@ function Click-AllChatsTab($Process, [IntPtr]$TelegramHandle) {
             )
             $matches = @()
             foreach ($element in $all) {
-                try {
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                     $name = ([string]$element.Current.Name).Trim()
                     if ($name -match '^(?i:Все\s+чаты|All\s+chats)$' -and -not $element.Current.IsOffscreen) {
                         $matches += $element
@@ -335,7 +500,18 @@ function Click-AllChatsTab($Process, [IntPtr]$TelegramHandle) {
                 } catch { }
             }
             foreach ($element in $matches) {
-                try {
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                     $invoke = $null
                     if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
                         $invoke.Invoke()
@@ -372,7 +548,18 @@ function Click-AllChatsTab($Process, [IntPtr]$TelegramHandle) {
 function Get-SavedTelegramPasscode {
     $passPath = Join-Path (Split-Path -Parent $StatusPath) 'tg_passcode.dat'
     if (-not (Test-Path -LiteralPath $passPath -PathType Leaf)) { return '' }
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $b64 = ([System.IO.File]::ReadAllText($passPath, [System.Text.UTF8Encoding]::new($false))).Trim()
         if ([string]::IsNullOrWhiteSpace($b64)) { return '' }
         $encBytes = [Convert]::FromBase64String($b64)
@@ -390,7 +577,18 @@ function Get-SavedTelegramPasscode {
 
 function Test-TelegramLockScreen([IntPtr]$TelegramHandle) {
     $info = [PSCustomObject]@{ IsLocked = $false; PassEdit = $null }
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($TelegramHandle)
         if ($null -eq $root) { return $info }
         $all = $root.FindAll(
@@ -402,7 +600,18 @@ function Test-TelegramLockScreen([IntPtr]$TelegramHandle) {
         $passwordEdits = @()
         $allEdits = @()
         foreach ($el in $all) {
-            try {
+            function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                 if ($el.Current.IsOffscreen) { continue }
                 $nm = ([string]$el.Current.Name).Trim()
                 # Любой явный элемент основного интерфейса чатов означает, что Telegram разблокирован
@@ -453,7 +662,18 @@ function Unlock-TelegramIfNeeded($Process, [IntPtr]$TelegramHandle) {
     Set-Status 'PROGRESS|Telegram заблокирован. Ввожу сохранённый код-пароль...'
     $h = Activate-Telegram $Process
     if ($null -ne $lock.PassEdit) {
-        try {
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
             $b = $lock.PassEdit.Current.BoundingRectangle
             if (-not $b.IsEmpty -and $b.Width -gt 0 -and $b.Height -gt 0) {
                 [PRMNative]::Click([int]($b.Left + ($b.Width / 2)), [int]($b.Top + ($b.Height / 2)))
@@ -467,7 +687,18 @@ function Unlock-TelegramIfNeeded($Process, [IntPtr]$TelegramHandle) {
     Send-Key '^a'
     Paste-Text $pass
     Start-Sleep -Milliseconds 120
-    try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
     Send-Key '{ENTER}'
     Start-Sleep -Milliseconds 1000
 
@@ -510,7 +741,18 @@ function Focus-MessageComposer($Process, [IntPtr]$TelegramHandle) {
     $height = $r.Bottom - $r.Top
     $focusedByUIA = $false
 
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($TelegramHandle)
         if ($null -ne $root) {
             $all = $root.FindAll(
@@ -519,7 +761,18 @@ function Focus-MessageComposer($Process, [IntPtr]$TelegramHandle) {
             )
             $candidates = New-Object 'System.Collections.Generic.List[object]'
             foreach ($element in $all) {
-                try {
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                     if ($element.Current.IsOffscreen) { continue }
                     $controlType = [string]$element.Current.ControlType.ProgrammaticName
                     if ($controlType -notin @('ControlType.Edit', 'ControlType.Document')) { continue }
@@ -536,7 +789,18 @@ function Focus-MessageComposer($Process, [IntPtr]$TelegramHandle) {
                 } catch { }
             }
             foreach ($candidate in @($candidates | Sort-Object Score -Descending)) {
-                try {
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                     $candidate.Element.SetFocus()
                     Start-Sleep -Milliseconds 200
                     if ($candidate.Element.Current.HasKeyboardFocus) {
@@ -763,7 +1027,18 @@ function Select-AllFilesInDialog([IntPtr]$Dialog, [int]$TelegramProcessId) {
 
 function Get-TelegramAutomationRoots($Process, [IntPtr]$MainTelegramHandle) {
     $roots = New-Object 'System.Collections.Generic.List[System.Windows.Automation.AutomationElement]'
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $pidCondition = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
             [int]$Process.Id
@@ -777,7 +1052,18 @@ function Get-TelegramAutomationRoots($Process, [IntPtr]$MainTelegramHandle) {
         Write-Log ('UIA top-level window enumeration failed: ' + $_.Exception.Message)
     }
     if ($MainTelegramHandle -ne [IntPtr]::Zero) {
-        try {
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
             $mainRoot = [System.Windows.Automation.AutomationElement]::FromHandle($MainTelegramHandle)
             if ($null -ne $mainRoot) { [void]$roots.Add($mainRoot) }
         } catch {
@@ -794,13 +1080,35 @@ function Get-SendAsFilesCandidates($Process, [IntPtr]$MainTelegramHandle) {
     $seen = @{}
 
     foreach ($root in $roots) {
-        try {
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
             $all = $root.FindAll(
                 [System.Windows.Automation.TreeScope]::Descendants,
                 [System.Windows.Automation.Condition]::TrueCondition
             )
             foreach ($element in $all) {
-                try {
+                function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                     $name = [string]$element.Current.Name
                     if ([string]::IsNullOrWhiteSpace($name) -or $name -notmatch $sendAsFilePattern) { continue }
 
@@ -812,11 +1120,33 @@ function Get-SendAsFilesCandidates($Process, [IntPtr]$MainTelegramHandle) {
                     $hasToggle = $false
                     for ($depth = 0; $depth -lt 5; $depth++) {
                         $probe = $null
-                        try { $hasToggle = $target.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$probe) } catch { $hasToggle = $false }
+                        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $hasToggle = $target.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$probe) } catch { $hasToggle = $false }
                         $targetType = [string]$target.Current.ControlType.ProgrammaticName
                         if ($hasToggle -or $targetType -eq 'ControlType.CheckBox') { break }
                         $parent = $null
-                        try { $parent = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($target) } catch { }
+                        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $parent = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($target) } catch { }
                         if ($null -eq $parent) { break }
                         $target = $parent
                     }
@@ -827,7 +1157,18 @@ function Get-SendAsFilesCandidates($Process, [IntPtr]$MainTelegramHandle) {
                         $targetBounds = $labelBounds
                     }
                     $autoId = ''
-                    try { $autoId = [string]$target.Current.AutomationId } catch { }
+                    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $autoId = [string]$target.Current.AutomationId } catch { }
                     $key = '{0}|{1}|{2}|{3}' -f $name, $targetType, $autoId, [int]$targetBounds.Left
                     if ($seen.ContainsKey($key)) { continue }
                     $seen[$key] = $true
@@ -856,7 +1197,18 @@ function Get-SendAsFilesCandidates($Process, [IntPtr]$MainTelegramHandle) {
 }
 
 function Get-TelegramCheckboxState($Candidate) {
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $toggle = $null
         if ($Candidate.Element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle)) {
             $state = $toggle.Current.ToggleState
@@ -866,7 +1218,18 @@ function Get-TelegramCheckboxState($Candidate) {
         }
     } catch { }
     # Some Telegram builds expose a legacy accessible state instead of TogglePattern.
-    try {
+    function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
         $legacy = $null
         if ($Candidate.Element.TryGetCurrentPattern([System.Windows.Automation.LegacyIAccessiblePattern]::Pattern, [ref]$legacy)) {
             $legacyState = [int]$legacy.Current.State
@@ -880,10 +1243,32 @@ function Get-TelegramCheckboxState($Candidate) {
 function Get-CandidateClickPoint($Candidate, [bool]$PreferCheckbox) {
     $rect = $null
     if ($PreferCheckbox) {
-        try { $rect = $Candidate.Element.Current.BoundingRectangle } catch { }
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $rect = $Candidate.Element.Current.BoundingRectangle } catch { }
     }
     if ($null -eq $rect -or $rect.IsEmpty -or $rect.Width -le 0 -or $rect.Height -le 0) {
-        try { $rect = $Candidate.LabelElement.Current.BoundingRectangle } catch { }
+        function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try { $rect = $Candidate.LabelElement.Current.BoundingRectangle } catch { }
     }
     if ($null -eq $rect -or $rect.IsEmpty -or $rect.Width -le 0 -or $rect.Height -le 0) { return $null }
     return [pscustomobject]@{
@@ -918,7 +1303,18 @@ function Set-TelegramSendAsFiles($Process, [IntPtr]$MainTelegramHandle) {
 
         # First use the actual TogglePattern, if this Telegram build exposes it.
         if ($state -eq 'Off') {
-            try {
+            function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
+try {
                 $toggle = $null
                 if ($candidate.Element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle)) {
                     $toggle.Toggle()
@@ -997,7 +1393,7 @@ function Send-FolderBatch($Process, [string]$FolderPath, [string[]]$ExpectedFile
     $allFiles = @(Get-ChildItem -LiteralPath $FolderPath -File -ErrorAction Stop | Sort-Object Name)
     if ($allFiles.Count -eq 0) { throw "Папка не содержит файлов: $FolderPath" }
 
-    $supportedExtensions = @('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.exr')
+    $supportedExtensions = @('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.exr', '.cxr')
     $renderFiles = @($allFiles | Where-Object { $supportedExtensions -contains $_.Extension.ToLowerInvariant() })
     if ($renderFiles.Count -eq 0) { throw "В папке нет поддерживаемых файлов рендеринга: $FolderPath" }
     foreach ($expected in $ExpectedFiles) {
@@ -1048,6 +1444,17 @@ function Send-FolderBatch($Process, [string]$FolderPath, [string[]]$ExpectedFile
     return $renderFiles.Count
 }
 
+function Send-ChatTextMessage($Process, [string]$Text) {
+    if ([string]::IsNullOrWhiteSpace($Text)) { return }
+    $h = Activate-Telegram $Process
+    Start-Sleep -Milliseconds 200
+    [void](Focus-MessageComposer $Process $h)
+    Paste-Text $Text
+    Start-Sleep -Milliseconds 150
+    Send-Key '{ENTER}'
+    Start-Sleep -Milliseconds 450
+}
+
 try {
     Set-Status ("PROGRESS|Запущен компонент Telegram Desktop. Режим: $Mode")
     if ([string]::IsNullOrWhiteSpace($TargetChatName)) { throw 'Не указано название чата. Введите точное название в Batch-Render Manager.' }
@@ -1069,26 +1476,96 @@ try {
         }
         'Send' {
             if ([string]::IsNullOrWhiteSpace($ManifestPath) -or -not (Test-Path -LiteralPath $ManifestPath)) { throw 'Не найден список файлов текущего Batch Render.' }
-            $files = @(Get-Content -LiteralPath $ManifestPath -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            if ($files.Count -eq 0) { throw 'Список файлов пуст.' }
-            $validFiles = @($files | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            foreach ($path in $validFiles) {
-                if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Файл из списка Batch Render не найден: $path" }
-                if ((Get-Item -LiteralPath $path).Length -le 0) { throw "Файл пустой: $path" }
-            }
+            $rawLines = @(Get-Content -LiteralPath $ManifestPath -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            if ($rawLines.Count -eq 0) { throw 'Список файлов пуст.' }
 
-            [void](Open-TargetChat $telegram)
-            # Group manifests by output folder. Files in the same folder are
-            # selected together with Ctrl+A and attached in a single operation.
-            $folderGroups = @($validFiles | Group-Object { [IO.Path]::GetDirectoryName($_) })
-            $sentCount = 0
-            for ($i = 0; $i -lt $folderGroups.Count; $i++) {
-                $folderPath = [string]$folderGroups[$i].Name
-                $folderExpected = @($folderGroups[$i].Group | ForEach-Object { [string]$_ })
-                $sentCount += Send-FolderBatch $telegram $folderPath $folderExpected ($i + 1) $folderGroups.Count
+            $hasGroups = ($rawLines | Where-Object { $_.StartsWith('GROUP|') }).Count -gt 0
+            if (-not $hasGroups) {
+                $validFiles = $rawLines
+                foreach ($path in $validFiles) {
+                    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Файл из списка Batch Render не найден: $path" }
+                    if ((Get-Item -LiteralPath $path).Length -le 0) { throw "Файл пустой: $path" }
+                }
+
+                [void](Open-TargetChat $telegram)
+                $folderGroups = @($validFiles | Group-Object { [IO.Path]::GetDirectoryName($_) })
+                $sentCount = 0
+                for ($i = 0; $i -lt $folderGroups.Count; $i++) {
+                    $folderPath = [string]$folderGroups[$i].Name
+                    $folderExpected = @($folderGroups[$i].Group | ForEach-Object { [string]$_ })
+                    $sentCount += Send-FolderBatch $telegram $folderPath $folderExpected ($i + 1) $folderGroups.Count
+                }
+                Set-Status "SUCCESS|Отправка пакетов с файлами рендеров выполнена. Проверьте завершение загрузки в Telegram Desktop."
+            } else {
+                # Группировка по комнатам: GROUP|<Название комнаты>|<Путь к файлу>
+                $orderedGroups = New-Object System.Collections.Generic.List[object]
+                $groupMap = @{}
+                foreach ($line in $rawLines) {
+                    if ($line.StartsWith('GROUP|')) {
+                        $parts = $line.Split('|', 3)
+                        if ($parts.Count -lt 3) { continue }
+                        $gName = $parts[1].Trim()
+                        $fPath = $parts[2].Trim()
+                    } else {
+                        $gName = ''
+                        $fPath = $line
+                    }
+                    if (-not (Test-Path -LiteralPath $fPath -PathType Leaf)) { throw "Файл из списка Batch Render не найден: $fPath" }
+                    if ((Get-Item -LiteralPath $fPath).Length -le 0) { throw "Файл пустой: $fPath" }
+                    if (-not $groupMap.ContainsKey($gName)) {
+                        $list = New-Object System.Collections.Generic.List[string]
+                        $groupMap[$gName] = $list
+                        $orderedGroups.Add([PSCustomObject]@{ Name = $gName; Files = $list })
+                    }
+                    $groupMap[$gName].Add($fPath)
+                }
+
+                [void](Open-TargetChat $telegram)
+                $tmpStageRoot = Join-Path ([IO.Path]::GetTempPath()) ('CL_tg_batch_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+                New-Item -ItemType Directory -Path $tmpStageRoot -Force | Out-Null
+                try {
+                    $totalGroups = $orderedGroups.Count
+                    for ($gi = 0; $gi -lt $totalGroups; $gi++) {
+                        $grp = $orderedGroups[$gi]
+                        $gTitle = [string]$grp.Name
+                        $gFiles = @($grp.Files)
+                        if ($gFiles.Count -eq 0) { continue }
+
+                        if (-not [string]::IsNullOrWhiteSpace($gTitle)) {
+                            Set-Status ("PROGRESS|Отправляю подпись комнаты ({0}/{1}): {2}" -f ($gi + 1), $totalGroups, $gTitle)
+                            Send-ChatTextMessage $telegram $gTitle
+                        }
+
+                        # Telegram отправляет до 10 файлов в одной пачке
+                        $chunkSize = 10
+                        $chunkCount = [int][Math]::Ceiling($gFiles.Count / [double]$chunkSize)
+                        for ($ci = 0; $ci -lt $chunkCount; $ci++) {
+                            $start = $ci * $chunkSize
+                            $end = [Math]::Min($gFiles.Count - 1, $start + $chunkSize - 1)
+                            $chunk = @($gFiles[$start..$end])
+                            $chunkDir = Join-Path $tmpStageRoot ("g{0}_c{1}" -f $gi, $ci)
+                            New-Item -ItemType Directory -Path $chunkDir -Force | Out-Null
+                            $stagedPaths = @()
+                            foreach ($srcFile in $chunk) {
+                                $dstFile = Join-Path $chunkDir ([IO.Path]::GetFileName($srcFile))
+                                if (Test-Path -LiteralPath $dstFile) {
+                                    $dstFile = Join-Path $chunkDir (([Guid]::NewGuid().ToString('N').Substring(0, 4)) + '_' + [IO.Path]::GetFileName($srcFile))
+                                }
+                                try {
+                                    New-Item -ItemType HardLink -Path $dstFile -Target $srcFile -ErrorAction Stop | Out-Null
+                                } catch {
+                                    Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+                                }
+                                $stagedPaths += $dstFile
+                            }
+                            [void](Send-FolderBatch $telegram $chunkDir $stagedPaths ($gi + 1) $totalGroups)
+                        }
+                    }
+                } finally {
+                    try { if (Test-Path -LiteralPath $tmpStageRoot) { Remove-Item -LiteralPath $tmpStageRoot -Recurse -Force -ErrorAction SilentlyContinue } } catch { }
+                }
+                Set-Status ("SUCCESS|Отправлено комнат: {0}. Проверьте завершение загрузки в Telegram Desktop." -f $orderedGroups.Count)
             }
-            # Do not send a text caption or summary: Telegram receives render files only.
-            Set-Status "SUCCESS|Отправка пакетов с файлами рендеров выполнена. Проверьте завершение загрузки в Telegram Desktop."
         }
     }
     exit 0

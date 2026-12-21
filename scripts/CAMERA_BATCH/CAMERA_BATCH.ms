@@ -100,6 +100,7 @@ struct CoronaAutoTechController
 
     -- Рендеры в Telegram (интеграция Batch-Render Manager)
     tgSendEnabled = true,
+    tgGroupByRoom = true,
     tgTargetChat = "",
     tgPasscode = "",
     tgSelectedAction = 1, -- 1: Ничего не делать, 2: Закрыть 3ds Max, 3: Выключить ПК (15 мин)
@@ -2787,6 +2788,8 @@ struct CoronaAutoTechController
             if vAct != undefined and vAct >= 1 and vAct <= 3 do tgSelectedAction = vAct
             local vSave = getINISetting iniP "Telegram" "saveBeforeClose"
             if vSave != "" do tgSaveBeforeClose = (vSave == "1" or vSave == "true")
+            local vGrp = getINISetting iniP "Telegram" "groupByRoom"
+            if vGrp != "" do tgGroupByRoom = (vGrp == "1" or vGrp == "true")
         )
     ),
 
@@ -2801,6 +2804,7 @@ struct CoronaAutoTechController
             setINISetting iniP "Telegram" "sendEnabled" (if tgSendEnabled then "1" else "0")
             setINISetting iniP "Telegram" "selectedAction" (tgSelectedAction as string)
             setINISetting iniP "Telegram" "saveBeforeClose" (if tgSaveBeforeClose then "1" else "0")
+            setINISetting iniP "Telegram" "groupByRoom" (if tgGroupByRoom then "1" else "0")
         )catch()
     ),
 
@@ -3080,6 +3084,20 @@ struct CoronaAutoTechController
         #(missing, emptyF)
     ),
 
+    fn tgResolveRoomLabelForFile filePath = (
+        local fnOnly = filenameFromPath filePath
+        local bestPref = ""
+        for r in rows do (
+            local pref = makePrefix r.num r.name
+            if pref != "" do (
+                if (matchPattern fnOnly pattern:(pref + "_*") ignoreCase:true) or (matchPattern fnOnly pattern:(pref + ".*") ignoreCase:true) do (
+                    if pref.count > bestPref.count do bestPref = pref
+                )
+            )
+        )
+        bestPref
+    ),
+
     fn tgStartSending = (
         local probs = this.tgGetFileProblems tgExpectedFiles
         if tgExpectedFiles.count == 0 or probs[1].count > 0 or probs[2].count > 0 do (
@@ -3094,7 +3112,32 @@ struct CoronaAutoTechController
         local manP = root + "\\render_manifest.txt"
         local statP = root + "\\status.txt"
         local manifest = ""
-        for p in tgExpectedFiles do manifest += p + "\r\n"
+        if tgGroupByRoom then (
+            -- Группируем по префиксам комнат (в порядке таблицы комнат)
+            local usedIdx = #{}
+            for r in rows do (
+                local pref = makePrefix r.num r.name
+                if pref != "" do (
+                    for i = 1 to tgExpectedFiles.count do (
+                        if not usedIdx[i] do (
+                            local lbl = this.tgResolveRoomLabelForFile tgExpectedFiles[i]
+                            if (stricmp lbl pref) == 0 do (
+                                manifest += "GROUP|" + pref + "|" + tgExpectedFiles[i] + "\r\n"
+                                usedIdx[i] = true
+                            )
+                        )
+                    )
+                )
+            )
+            -- Оставшиеся файлы без совпадения с комнатой
+            for i = 1 to tgExpectedFiles.count do (
+                if not usedIdx[i] do (
+                    manifest += "GROUP||" + tgExpectedFiles[i] + "\r\n"
+                )
+            )
+        ) else (
+            for p in tgExpectedFiles do manifest += p + "\r\n"
+        )
         this.tgWriteText manP manifest
         this.tgDeleteFile statP
         this.tgLog ("Starting Telegram upload for " + (tgExpectedFiles.count as string) + " file(s).")
@@ -3419,7 +3462,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.3" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.4" 8.5 cSub
         uiPlace lbSub 54 28 480 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3681,7 +3724,8 @@ struct CoronaAutoTechController
         local cTg = mkPanel t4 cPanel
         uiPlace cTg 12 4 576 212; uiRound cTg 10
         local lTgT = mkLbl cTg "Рендеры в Telegram" 9.5 cText bold:true
-        uiPlace lTgT 12 10 220 20
+        uiPlace lTgT 12 10 154 20
+        mkTog cTg "По комнатам (N_Имя)" "tg_group_by_room" 170 8 196 24 tgGroupByRoom
         mkTog cTg "Отправлять в Telegram" "tg_enabled" 376 8 188 24 tgSendEnabled
 
         local lTgC = mkLbl cTg "Чат:" 8.5 cSub; uiPlace lTgC 12 44 34 22
@@ -3945,7 +3989,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.3" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.4" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             timer tmTgPoll "" interval:1500 active:false
@@ -4074,6 +4118,7 @@ fn CBH_onTog s e = (
         "opt_autopre": (g.autoApplyPreset = not g.autoApplyPreset; g.setTogUI p g.autoApplyPreset; g.saveToScene())
         "out_under": (g.addUnderscore = not g.addUnderscore; g.setTogUI p g.addUnderscore; g.saveToScene())
         "tg_enabled": (g.tgSendEnabled = not g.tgSendEnabled; g.setTogUI p g.tgSendEnabled; g.tgUpdateUI(); g.tgSavePrefs())
+        "tg_group_by_room": (g.tgGroupByRoom = not g.tgGroupByRoom; g.setTogUI p g.tgGroupByRoom; g.tgSavePrefs())
         "tg_save_scene": (g.tgSaveBeforeClose = not g.tgSaveBeforeClose; g.setTogUI p g.tgSaveBeforeClose; g.tgSavePrefs())
     )
 )
@@ -4145,7 +4190,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v3.3 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v3.4 (CreativeLaunch)\n\n" +
                 "1. Комнаты:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
