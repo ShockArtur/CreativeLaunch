@@ -397,28 +397,42 @@ function Test-TelegramLockScreen([IntPtr]$TelegramHandle) {
             [System.Windows.Automation.TreeScope]::Descendants,
             [System.Windows.Automation.Condition]::TrueCondition
         )
-        $hasAllChats = $false
-        $hasLockHint = $false
-        $editCandidates = @()
+        $hasUnlockedUI = $false
+        $hasExactLockControl = $false
+        $passwordEdits = @()
+        $allEdits = @()
         foreach ($el in $all) {
             try {
                 if ($el.Current.IsOffscreen) { continue }
                 $nm = ([string]$el.Current.Name).Trim()
-                if ($nm -match '^(?i:Все\s+чаты|All\s+chats)$') { $hasAllChats = $true; break }
-                if ($nm -match '(?i:код-парол|passcode|разблокир|unlock|забыли\s+код|forgot\s+passcode|enter\s+your\s+local)') {
-                    $hasLockHint = $true
+                # Любой явный элемент основного интерфейса чатов означает, что Telegram разблокирован
+                if ($nm -match '^(?i:Все\s+чаты|All\s+chats|Поиск|Search|Написать\s+сообщение.*|Write\s+a\s+message.*|Избранное|Saved\s+Messages|Архив|Archive)$') {
+                    $hasUnlockedUI = $true
+                    break
                 }
                 if ($el.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit) {
-                    $editCandidates += $el
-                    if ($el.Current.IsPassword) { $hasLockHint = $true }
+                    $allEdits += $el
+                    if ($el.Current.IsPassword) {
+                        $passwordEdits += $el
+                    }
+                    if ($nm -match '(?i:поиск|search|написать\s+сообщение|write\s+a\s+message)') {
+                        $hasUnlockedUI = $true
+                        break
+                    }
+                } elseif ($nm -match '^(?i:Разблокировать|Unlock|Введите\s+код-пароль|Enter\s+your\s+local\s+passcode|Enter\s+your\s+passcode|Ваш\s+код-пароль|Your\s+passcode|Выйти|Log\s+out)$') {
+                    $hasExactLockControl = $true
                 }
             } catch { }
         }
-        if (-not $hasAllChats -and $hasLockHint) {
-            $info.IsLocked = $true
-            $passEl = $editCandidates | Where-Object { try { $_.Current.IsPassword } catch { $false } } | Select-Object -First 1
-            if ($null -eq $passEl) { $passEl = $editCandidates | Select-Object -First 1 }
-            $info.PassEdit = $passEl
+        # Экран блокировки: НЕТ элементов чатов/поиска, и есть либо поле пароля (IsPassword=true), либо точная кнопка/надпись блокировки при <= 1 Edit
+        if (-not $hasUnlockedUI) {
+            if ($passwordEdits.Count -gt 0) {
+                $info.IsLocked = $true
+                $info.PassEdit = $passwordEdits[0]
+            } elseif ($hasExactLockControl -and $allEdits.Count -le 1) {
+                $info.IsLocked = $true
+                if ($allEdits.Count -eq 1) { $info.PassEdit = $allEdits[0] }
+            }
         }
     } catch {
         Write-Log ('Lock screen check failed: ' + $_.Exception.Message)
