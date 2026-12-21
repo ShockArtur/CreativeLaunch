@@ -902,6 +902,8 @@ function Set-TelegramSendMode($Process, [IntPtr]$MainTelegramHandle, [string]$Ta
     $wantOn = ($TargetMode -eq 'Files')
     $wantState = if ($wantOn) { 'On' } else { 'Off' }
     $modeLabel = if ($wantOn) { 'включаю «Отправить как файлы»' } else { 'выключаю «Отправить как файлы» (отправка картинками)' }
+    $alreadyMsg = if ($wantOn) { 'PROGRESS|«Отправить как файлы» уже включено.' } else { 'PROGRESS|Отправка картинками уже активна.' }
+    $doneMsg = if ($wantOn) { 'PROGRESS|Флажок «Отправить как файлы» включён.' } else { 'PROGRESS|Режим отправки картинками включён.' }
     Set-Status ("PROGRESS|Настраиваю режим предпросмотра Telegram: {0}..." -f $modeLabel)
     Start-Sleep -Milliseconds 700
     $candidates = @(Get-SendAsFilesCandidates $Process $MainTelegramHandle)
@@ -917,7 +919,7 @@ function Set-TelegramSendMode($Process, [IntPtr]$MainTelegramHandle, [string]$Ta
         $state = Get-TelegramCheckboxState $candidate
         Write-Log ("Send-as-files initial state: name='{0}', type='{1}', state='{2}', target='{3}'" -f $candidate.Name, $candidate.ControlType, $state, $wantState)
         if ($state -eq $wantState) {
-            Set-Status (if ($wantOn) { 'PROGRESS|«Отправить как файлы» уже включено.' } else { 'PROGRESS|Отправка картинками уже активна.' })
+            Set-Status $alreadyMsg
             return $true
         }
 
@@ -936,7 +938,7 @@ function Set-TelegramSendMode($Process, [IntPtr]$MainTelegramHandle, [string]$Ta
             foreach ($item in $fresh) {
                 $freshState = Get-TelegramCheckboxState $item
                 if ($freshState -eq $wantState) {
-                    Set-Status (if ($wantOn) { 'PROGRESS|Флажок «Отправить как файлы» включён.' } else { 'PROGRESS|Режим отправки картинками включён.' })
+                    Set-Status $doneMsg
                     return $true
                 }
             }
@@ -952,7 +954,7 @@ function Set-TelegramSendMode($Process, [IntPtr]$MainTelegramHandle, [string]$Ta
         $fresh = @(Get-SendAsFilesCandidates $Process $MainTelegramHandle)
         $freshStates = @($fresh | ForEach-Object { Get-TelegramCheckboxState $_ })
         if ($freshStates -contains $wantState) {
-            Set-Status (if ($wantOn) { 'PROGRESS|Флажок «Отправить как файлы» включён.' } else { 'PROGRESS|Режим отправки картинками включён.' })
+            Set-Status $doneMsg
             return $true
         }
 
@@ -965,7 +967,7 @@ function Set-TelegramSendMode($Process, [IntPtr]$MainTelegramHandle, [string]$Ta
             $fresh = @(Get-SendAsFilesCandidates $Process $MainTelegramHandle)
             $freshStates = @($fresh | ForEach-Object { Get-TelegramCheckboxState $_ })
             if ($freshStates -contains $wantState) {
-                Set-Status (if ($wantOn) { 'PROGRESS|Флажок «Отправить как файлы» включён.' } else { 'PROGRESS|Режим отправки картинками включён.' })
+                Set-Status $doneMsg
                 return $true
             }
         }
