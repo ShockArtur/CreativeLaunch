@@ -92,6 +92,7 @@ struct CoronaAutoTechController
     activeRenderMode = "",
     uiTgChat = undefined,
     uiTgPass = undefined,
+    uiBtnTgSendMode = undefined,
     uiBtnTgAction = undefined,
     uiBtnTgStart = undefined,
     uiBtnTgResend = undefined,
@@ -101,6 +102,8 @@ struct CoronaAutoTechController
     -- Рендеры в Telegram (интеграция Batch-Render Manager)
     tgSendEnabled = true,
     tgGroupByRoom = true,
+    tgSendMode = 1, -- 1: Файлами (без сжатия), 2: Картинками (альбом)
+    tgSendModeLabels = #("Файлами (без сжатия)", "Картинками (альбом)"),
     tgTargetChat = "",
     tgPasscode = "",
     tgSelectedAction = 1, -- 1: Ничего не делать, 2: Закрыть 3ds Max, 3: Выключить ПК (15 мин)
@@ -2790,6 +2793,8 @@ struct CoronaAutoTechController
             if vSave != "" do tgSaveBeforeClose = (vSave == "1" or vSave == "true")
             local vGrp = getINISetting iniP "Telegram" "groupByRoom"
             if vGrp != "" do tgGroupByRoom = (vGrp == "1" or vGrp == "true")
+            local vMode = (getINISetting iniP "Telegram" "sendMode") as integer
+            if vMode != undefined and vMode >= 1 and vMode <= 2 do tgSendMode = vMode
         )
     ),
 
@@ -2805,6 +2810,7 @@ struct CoronaAutoTechController
             setINISetting iniP "Telegram" "selectedAction" (tgSelectedAction as string)
             setINISetting iniP "Telegram" "saveBeforeClose" (if tgSaveBeforeClose then "1" else "0")
             setINISetting iniP "Telegram" "groupByRoom" (if tgGroupByRoom then "1" else "0")
+            setINISetting iniP "Telegram" "sendMode" (tgSendMode as string)
         )catch()
     ),
 
@@ -2822,6 +2828,10 @@ struct CoronaAutoTechController
         if uiBtnTgAction != undefined do (
             local idx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
             uiBtnTgAction.Text = tgActionLabels[idx] + " ▾"
+        )
+        if uiBtnTgSendMode != undefined do (
+            local mIdx = if tgSendMode >= 1 and tgSendMode <= 2 then tgSendMode else 1
+            uiBtnTgSendMode.Text = tgSendModeLabels[mIdx] + " ▾"
         )
     ),
 
@@ -3143,9 +3153,11 @@ struct CoronaAutoTechController
         this.tgLog ("Starting Telegram upload for " + (tgExpectedFiles.count as string) + " file(s).")
 
         local sceneLbl = if maxFileName != "" then maxFileName else "Untitled.max"
+        local modeArg = if tgSendMode == 2 then "Photos" else "Files"
         local args = "-ManifestPath " + (this.tgQuoteArg manP) +
                      " -SceneName " + (this.tgQuoteArg sceneLbl) +
-                     " -DurationSeconds " + (tgBatchDurationSeconds as string)
+                     " -DurationSeconds " + (tgBatchDurationSeconds as string) +
+                     " -SendMode " + modeArg
         if this.tgLaunchHelper "Send" extraArgs:args then (
             tgPhase = #sending
             this.setStatus "Рендеры готовы. Отправляю файлы через Telegram Desktop..." kind:#ok
@@ -3462,7 +3474,7 @@ struct CoronaAutoTechController
 
         local lbTtl = mkLbl uiRoot "CAMERA BATCH" 12.0 cText bold:true
         uiPlace lbTtl 54 8 320 22
-        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.4" 8.5 cSub
+        local lbSub = mkLbl uiRoot "камеры комнат · Tech-генератор · Batch Render · Telegram · v3.5" 8.5 cSub
         uiPlace lbSub 54 28 480 16
 
         local btnHelp = mkBtn uiRoot "?" cCard cText "help" bold:true fsz:10.0
@@ -3722,7 +3734,7 @@ struct CoronaAutoTechController
         -- ==================== ВКЛАДКА 4: РЕНДЕРЫ В TELEGRAM ====================
         local t4 = uiTabs[4]
         local cTg = mkPanel t4 cPanel
-        uiPlace cTg 12 4 576 212; uiRound cTg 10
+        uiPlace cTg 12 4 576 244; uiRound cTg 10
         local lTgT = mkLbl cTg "Рендеры в Telegram" 9.5 cText bold:true
         uiPlace lTgT 12 10 154 20
         mkTog cTg "По комнатам (N_Имя)" "tg_group_by_room" 170 8 196 24 tgGroupByRoom
@@ -3744,23 +3756,29 @@ struct CoronaAutoTechController
         uiPlace bTgClrP 334 77 90 24; uiRound bTgClrP 6
         local lTgPH = mkLbl cTg "если TG заблокирован" 7.5 cSub; uiPlace lTgPH 428 81 136 18
 
-        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 114 46 22
+        local lTgM = mkLbl cTg "Формат:" 8.5 cSub; uiPlace lTgM 12 113 54 22
+        local mIdx = if tgSendMode >= 1 and tgSendMode <= 2 then tgSendMode else 1
+        uiBtnTgSendMode = mkBtn cTg (tgSendModeLabels[mIdx] + " ▾") cInput cText "tg_mode_cycle" fsz:8.0
+        uiPlace uiBtnTgSendMode 68 112 188 24; uiRound uiBtnTgSendMode 6
+
+        local lTgA = mkLbl cTg "После:" 8.5 cSub; uiPlace lTgA 12 147 46 22
         local aIdx = if tgSelectedAction >= 1 and tgSelectedAction <= 3 then tgSelectedAction else 1
         uiBtnTgAction = mkBtn cTg (tgActionLabels[aIdx] + " ▾") cInput cText "tg_action_cycle" fsz:8.0
-        uiPlace uiBtnTgAction 60 113 196 24; uiRound uiBtnTgAction 6
-        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 113 296 24 tgSaveBeforeClose
+        uiPlace uiBtnTgAction 60 146 196 24; uiRound uiBtnTgAction 6
+        mkTog cTg "Сохранить сцену перед выходом" "tg_save_scene" 268 146 296 24 tgSaveBeforeClose
 
         local startLbl = if tgSendEnabled then "ЗАПУСТИТЬ BATCH → В TELEGRAM" else "ЗАПУСТИТЬ BATCH (БЕЗ TELEGRAM)"
         uiBtnTgStart = mkBtn cTg startLbl cAccent cAccentText "tg_start_batch" bold:true fsz:9.5
-        uiPlace uiBtnTgStart 12 154 326 42; uiRound uiBtnTgStart 21
+        uiPlace uiBtnTgStart 12 186 326 42; uiRound uiBtnTgStart 21
         uiBtnTgResend = mkBtn cTg "Отправить готовые" cCard cText "tg_send_existing" fsz:8.5
-        uiPlace uiBtnTgResend 344 154 142 42; uiRound uiBtnTgResend 8
+        uiPlace uiBtnTgResend 344 186 142 42; uiRound uiBtnTgResend 8
         uiBtnTgCancel = mkBtn cTg "Стоп" cCard cErr "tg_cancel" bold:true fsz:8.5
-        uiPlace uiBtnTgCancel 492 154 72 42; uiRound uiBtnTgCancel 8
+        uiPlace uiBtnTgCancel 492 186 72 42; uiRound uiBtnTgCancel 8
         try (
             local ttTg = dotNetObject "System.Windows.Forms.ToolTip"
             ttTg.SetToolTip uiTgChat "Точное название чата или группы в Telegram Desktop (например: Избранное)"
             ttTg.SetToolTip uiTgPass "Локальный код-пароль Telegram Desktop (шифруется через Windows DPAPI только для этого ПК)"
+            ttTg.SetToolTip uiBtnTgSendMode "Файлами (без сжатия) или Картинками (сжатый альбом для быстрого просмотра)"
             ttTg.SetToolTip bTgClrP "Удалить сохранённый код-пароль с этого ПК"
             ttTg.SetToolTip bTgFind "Найти и открыть указанный чат в Telegram Desktop без отправки сообщений"
             ttTg.SetToolTip bTgTest "Отправить короткое тестовое сообщение в указанный чат"
@@ -3771,7 +3789,7 @@ struct CoronaAutoTechController
         )catch()
 
         local cTgInfo = mkPanel t4 cPanel
-        uiPlace cTgInfo 12 224 576 134; uiRound cTgInfo 10
+        uiPlace cTgInfo 12 256 576 134; uiRound cTgInfo 10
         local lTgIT = mkLbl cTgInfo "Памятка по работе" 9.0 cSub bold:true
         uiPlace lTgIT 12 10 220 18
         local lTgI1 = mkLbl cTgInfo "• Telegram Desktop должен быть запущен на этом ПК." 8.5 cSub
@@ -3989,7 +4007,7 @@ struct CoronaAutoTechController
             )
         )catch()
 
-        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.4" width:600 height:710
+        rollout rol_CoronaAutoTechMgr "CAMERA BATCH v3.5" width:600 height:710
         (
             dotNetControl rootCtl "System.Windows.Forms.Panel" pos:[0, 0] width:600 height:710
             timer tmTgPoll "" interval:1500 active:false
@@ -4190,7 +4208,7 @@ fn CBH_onCmd s e = (
     case tag of (
         "help": (
             messageBox (
-                "CAMERA BATCH v3.4 (CreativeLaunch)\n\n" +
+                "CAMERA BATCH v3.5 (CreativeLaunch)\n\n" +
                 "1. Комнаты:\n" +
                 "   • Галочка «Вкл» управляет рендером комнаты в Batch Render.\n" +
                 "   • «Присвоить» — привязать выделенную камеру; «AutoTech» — создать Tech-камеры по сплайну.\n" +
@@ -4324,6 +4342,11 @@ fn CBH_onCmd s e = (
         "mode_final": (g.setStatus (g.switchRenderPreset #final) kind:#ok)
         "tg_action_cycle": (
             g.tgSelectedAction = (mod g.tgSelectedAction 3) + 1
+            g.tgUpdateUI()
+            g.tgSavePrefs()
+        )
+        "tg_mode_cycle": (
+            g.tgSendMode = if g.tgSendMode == 1 then 2 else 1
             g.tgUpdateUI()
             g.tgSavePrefs()
         )
